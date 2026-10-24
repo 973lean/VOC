@@ -1,0 +1,2352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comments to CSV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" media="print" onload="this.media='all'">
+<style>
+  /* ---------- tokens ---------- */
+  :root {
+    color-scheme: light dark;
+    --bg:#f6f7f9; --surface:#ffffff; --sunken:#eff1f4; --ink:#15171c; --muted:#646a74; --faint:#9aa0a9;
+    --line:#e4e6ea; --line-strong:#d2d5db;
+    --ok:#13804a; --warn:#a15c07; --danger:#c42b1c;
+    --reddit:#ff4500; --youtube:#ff0000; --amazon:#ff9900; --tiktok:#fe2c55; --trustpilot:#00b67a;
+    --accent:var(--ink); --on-accent:#fff; --link:var(--ink);
+    --font:"Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --shadow-pop:0 14px 36px rgba(16,18,24,.16), 0 0 0 1px var(--line);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111215; --surface:#191a1e; --sunken:#212328; --ink:#eceef1; --muted:#9aa0aa; --faint:#6b717b;
+      --line:#2a2c32; --line-strong:#3a3d44;
+      --ok:#3ccf7e; --warn:#f0b24a; --danger:#ff6b5e; --youtube:#ff3b3b;
+      --shadow-pop:0 14px 36px rgba(0,0,0,.5), 0 0 0 1px var(--line);
+    }
+  }
+  /* The platform you're in tints the whole interface. --link is a darker (light) / lighter (dark) shade for readable text. */
+  body[data-mode="reddit"]  { --accent:var(--reddit);  --link:#c43700; }
+  body[data-mode="youtube"] { --accent:var(--youtube); --link:#cc0000; }
+  body[data-mode="amazon"]  { --accent:var(--amazon);  --link:#a35200; --on-accent:#1c1300; }
+  body[data-mode="tiktok"]  { --accent:var(--tiktok);  --link:#d4173f; }
+  body[data-mode="trustpilot"] { --accent:var(--trustpilot); --link:#00744e; --on-accent:#03261a; }
+  @media (prefers-color-scheme: dark) {
+    body[data-mode="reddit"]  { --link:#ff7a47; }
+    body[data-mode="youtube"] { --link:#ff6161; }
+    body[data-mode="amazon"]  { --link:#ffb547; }
+    body[data-mode="tiktok"]  { --link:#ff6688; }
+    body[data-mode="trustpilot"] { --link:#3ddc97; }
+  }
+  /* Only what belongs to the current platform shows. */
+  body[data-mode=""] [data-show],
+  body[data-mode="reddit"] [data-show]:not([data-show~="reddit"]),
+  body[data-mode="youtube"] [data-show]:not([data-show~="youtube"]),
+  body[data-mode="amazon"] [data-show]:not([data-show~="amazon"]),
+  body[data-mode="tiktok"] [data-show]:not([data-show~="tiktok"]),
+  body[data-mode="trustpilot"] [data-show]:not([data-show~="trustpilot"]) { display:none !important; }
+
+  /* ---------- base ---------- */
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:400 15px/1.55 var(--font); -webkit-font-smoothing:antialiased; }
+  main { max-width:720px; margin:0 auto; padding:44px 20px 96px; }
+  a { color:var(--link); text-underline-offset:3px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .muted { color:var(--muted); }
+  label { cursor:pointer; }
+  input[type="checkbox"] { width:16px; height:16px; margin:0; accent-color:var(--accent); }
+  kbd { display:inline-block; padding:0 6px; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:6px; background:var(--surface); font:600 11.5px/1.6 var(--font); }
+  code { font:12.5px var(--mono); }
+
+  /* Accent band: the four platforms on the menu, one colour once you've picked. */
+  .band { position:fixed; inset:0 0 auto; height:4px; z-index:20;
+    background:linear-gradient(90deg, var(--reddit) 0 20%, var(--youtube) 20% 40%, var(--amazon) 40% 60%, var(--tiktok) 60% 80%, var(--trustpilot) 80%); }
+  .band::after { content:""; position:absolute; inset:0; background:var(--accent); opacity:0; transition:opacity .35s ease, background-color .35s ease; }
+  body:not([data-mode=""]) .band::after { opacity:1; }
+
+  /* ---------- header ---------- */
+  #top { display:flex; align-items:center; gap:12px; min-height:42px; }
+  h1 { flex:1; display:flex; align-items:center; gap:10px; margin:0; font-size:24px; line-height:1.2; font-weight:650; letter-spacing:-.015em; position:relative; }
+  #modeIco { display:inline-flex; color:var(--accent); transition:color .35s ease; }
+  #modeIco:empty { display:none; }
+  #modeIco svg { width:26px; height:26px; }
+  .iconbtn { flex:none; width:40px; height:40px; display:grid; place-items:center; padding:0; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); color:var(--ink); cursor:pointer; transition:background-color .15s, border-color .15s; }
+  .iconbtn:hover { background:var(--sunken); }
+
+  /* Steps: a segmented control; they really are a sequence, so they're numbered. */
+  #steps { display:flex; gap:4px; margin-top:24px; padding:4px; background:var(--sunken); border-radius:12px; }
+  #steps button { flex:1; display:flex; align-items:center; justify-content:center; gap:8px; height:38px; padding:0 8px; border:0; border-radius:9px; background:transparent; color:var(--muted); font:550 14px/1 var(--font); cursor:pointer; transition:background-color .15s, color .15s; }
+  #steps button:hover:not(:disabled):not(.active) { color:var(--ink); }
+  #steps button.active { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(16,18,24,.08), 0 0 0 1px var(--line); }
+  #steps button:disabled { opacity:.45; cursor:default; }
+  #steps .n { width:20px; height:20px; display:grid; place-items:center; border-radius:50%; background:var(--line-strong); color:var(--surface); font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; transition:background-color .2s; }
+  #steps button.active .n { background:var(--accent); color:var(--on-accent); }
+  #steps button.done .n { background:var(--ok); color:#fff; }
+
+  /* Status: one line under the steps, announced to screen readers. */
+  #status { display:flex; gap:8px; align-items:baseline; min-height:22px; margin:14px 2px 0; font-size:14px; font-weight:500; color:var(--muted); }
+  #status:empty { display:none; }
+  #status::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:currentColor; transform:translateY(-1px); }
+  #status.ok { color:var(--ok); }
+  #status.err { color:var(--danger); }
+
+  /* ---------- panels ---------- */
+  section { margin-top:16px; padding:24px; background:var(--surface); border:1px solid var(--line); border-radius:16px; }
+  h2 { display:flex; align-items:center; gap:10px; margin:0 0 18px; font-size:17px; line-height:1.3; font-weight:650; letter-spacing:-.01em; position:relative; }
+  .badge { padding:1px 9px; border-radius:999px; background:var(--sunken); color:var(--muted); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+  .row .spacer, .actions .spacer { flex:1; }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:24px; padding-top:18px; border-top:1px solid var(--line); }
+
+  /* ---------- controls ---------- */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 16px; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); color:var(--ink); font:600 14px/1 var(--font); white-space:nowrap; text-decoration:none; cursor:pointer; transition:background-color .15s, border-color .15s, color .15s, filter .15s; }
+  .btn:hover:not(:disabled) { background:var(--sunken); }
+  .btn.primary { background:var(--accent); border-color:transparent; color:var(--on-accent); }
+  .btn.primary:hover:not(:disabled) { background:var(--accent); filter:brightness(1.07); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  a.btn { cursor:grab; }
+  .linkbtn { padding:0; border:0; background:none; color:var(--muted); font:500 14px var(--font); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+  .linkbtn:hover { color:var(--ink); }
+  #bar { width:100%; height:48px; padding:0 14px; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); color:var(--ink); font:400 15px var(--font); transition:border-color .15s, box-shadow .15s; }
+  #bar::placeholder { color:var(--faint); }
+  #bar:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  select { height:40px; padding:0 34px 0 12px; border:1px solid var(--line-strong); border-radius:10px; color:var(--ink); font:500 14px var(--font); cursor:pointer; appearance:none;
+    background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23878d97' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+
+  /* ---------- grab ---------- */
+  #track { height:4px; margin:-6px 0 20px; border-radius:999px; background:var(--sunken); overflow:hidden; }
+  #fill { width:0; height:100%; background:var(--accent); transition:width .3s ease, background-color .35s ease; }
+  #drop { margin-top:14px; padding:14px; border:1px dashed var(--line-strong); border-radius:10px; color:var(--muted); font-size:14px; text-align:center; cursor:pointer; transition:border-color .15s, background-color .15s, color .15s; }
+  #drop:hover, #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 6%, transparent); color:var(--ink); }
+  .setup { margin-top:14px; padding:16px; border-radius:12px; background:var(--sunken); }
+  .setup p { margin:0 0 12px; color:var(--muted); font-size:14px; }
+
+  /* ---------- lists ---------- */
+  .list { list-style:none; margin:16px 0 0; padding:0; max-height:48vh; overflow:auto; border-top:1px solid var(--line); }
+  .list li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; padding:11px 2px; border-bottom:1px solid var(--line); }
+  .list li:last-child { border-bottom:0; }
+  .list li.empty { display:block; padding:22px 2px 6px; color:var(--muted); font-size:14px; }
+  .list .dot { flex:none; align-self:center; width:8px; height:8px; border-radius:50%; background:var(--line-strong); }
+  .list li.done .dot { background:var(--ok); }
+  .list .title { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+  .list .title a { color:inherit; text-decoration:none; }
+  .list .title a:hover { color:var(--link); text-decoration:underline; }
+  .list .count { flex:none; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .list .gap { flex:none; color:var(--warn); font-size:13px; }
+  .list .x { flex:none; align-self:center; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:none; color:var(--faint); font-size:18px; line-height:1; cursor:pointer; }
+  .list .x:hover { background:var(--sunken); color:var(--ink); }
+  details { flex-basis:100%; margin:0 0 2px 20px; font-size:13px; }
+  details summary { color:var(--muted); cursor:pointer; }
+  details a { margin-right:10px; }
+  details a:visited { color:var(--faint); text-decoration:line-through; }
+
+  /* ---------- download ---------- */
+  #summary { font-size:14px; }
+  .scroll { margin-top:16px; max-height:400px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  table { width:max-content; min-width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; }
+  th, td { max-width:260px; padding:7px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+  th { position:sticky; top:0; background:var(--sunken); color:var(--muted); font-weight:600; }
+  td { font-variant-numeric:tabular-nums; }
+  tr:last-child td { border-bottom:0; }
+
+  /* ---------- info tips ---------- */
+  .info { flex:none; display:inline-grid; place-items:center; width:22px; height:22px; margin-left:auto; border:1px solid var(--line-strong); border-radius:50%; color:var(--muted); font:600 12px/1 var(--font); letter-spacing:0; cursor:help; }
+  .info:hover, .info:focus { outline:none; border-color:var(--ink); color:var(--ink); }
+  .tip { display:none; position:absolute; z-index:15; top:calc(100% + 8px); right:0; width:min(440px, calc(100vw - 40px)); padding:16px 18px; border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:var(--shadow-pop); font:400 14px/1.55 var(--font); letter-spacing:0; text-align:left; cursor:default; }
+  .info:hover .tip, .info:focus .tip { display:block; }
+  .tip b { font-weight:600; }
+  .tip ol, .tip ul { margin:4px 0 12px; padding-left:20px; }
+  .tip ol:last-child, .tip ul:last-child { margin-bottom:0; }
+  .tip li + li { margin-top:2px; }
+
+  /* ---------- menu ---------- */
+  #p0 { margin-top:32px; padding:0; background:none; border:0; }
+  #p0 h2 { margin-bottom:14px; color:var(--muted); font-size:15px; font-weight:500; letter-spacing:0; }
+  .choices { display:grid; gap:10px; }
+  .choice { --c:var(--reddit); display:grid; grid-template-columns:44px 1fr auto; grid-template-areas:"ico name saved" "ico desc saved"; align-items:center; column-gap:16px; row-gap:2px; padding:16px 18px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); font:inherit; text-align:left; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+  .choice[data-mode="youtube"] { --c:var(--youtube); }
+  .choice[data-mode="amazon"]  { --c:var(--amazon); }
+  .choice[data-mode="tiktok"]  { --c:var(--tiktok); }
+  .choice[data-mode="trustpilot"] { --c:var(--trustpilot); }
+  .choice:hover, .choice:focus-visible { outline:none; border-color:var(--c); box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
+  .choice .ico { grid-area:ico; display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:color-mix(in srgb, var(--c) 12%, transparent); color:var(--c); }
+  .choice .ico svg { width:22px; height:22px; }
+  .choice .name { grid-area:name; align-self:end; font-size:16px; font-weight:650; letter-spacing:-.01em; }
+  .choice .desc { grid-area:desc; align-self:start; color:var(--muted); font-size:14px; line-height:1.45; }
+  .choice .saved { grid-area:saved; color:color-mix(in srgb, var(--c) 70%, var(--ink)); font-size:13px; font-weight:600; white-space:nowrap; }
+  .choice .saved:empty { display:none; }
+
+  /* ---------- small screens, reduced motion ---------- */
+  @media (max-width:600px) {
+    main { padding:32px 14px 80px; }
+    section { padding:18px; }
+    .choice { grid-template-columns:40px 1fr; grid-template-areas:"ico name" "ico desc" "ico saved"; column-gap:14px; padding:14px; }
+    .choice .ico { width:40px; height:40px; align-self:start; }
+    #steps button { font-size:13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body data-mode="">
+<div class="band" aria-hidden="true"></div>
+<main>
+  <div id="top">
+    <button class="iconbtn" id="menuBtn" hidden aria-label="Back to all platforms" title="Switch platform"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>
+    <h1><span id="modeIco" aria-hidden="true"></span><span id="heading">Comments to CSV</span><span class="info" tabindex="0" aria-label="About">i<span class="tip" role="tooltip">
+      <b>Comments and reviews to CSV</b>
+      <ul>
+        <li>Every post, comment and reply, word for word</li>
+        <li>Runs in this page; nothing is uploaded</li>
+        <li data-show="reddit">You must be logged in to Reddit in this browser</li>
+        <li data-show="youtube">Uses your built-in YouTube API key</li>
+        <li data-show="amazon">You must be logged in to Amazon in this browser</li>
+        <li data-show="tiktok">Best logged in to TikTok in this browser</li>
+        <li data-show="trustpilot">Works logged out; log in to Trustpilot if it stops early</li>
+        <li>Reddit and YouTube keep separate lists, so switching never loses work</li>
+      </ul>
+    </span></span></h1>
+  </div>
+
+  <nav id="steps" aria-label="Steps" hidden>
+    <button data-go="1"><span class="n">1</span>Links</button>
+    <button data-go="2"><span class="n">2</span>Grab</button>
+    <button data-go="3"><span class="n">3</span>Download</button>
+  </nav>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <section id="p0">
+    <h2>Choose a source</h2>
+    <div class="choices">
+      <button class="choice" data-mode="reddit">
+        <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg></span>
+        <span class="name">Reddit</span>
+        <span class="desc">Posts, comments and every reply. Grab each thread with a copy and paste.</span>
+        <span class="saved" data-saved="reddit"></span>
+      </button>
+      <button class="choice" data-mode="youtube">
+        <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>
+        <span class="name">YouTube</span>
+        <span class="desc">Video details, comments and replies. Fetched automatically.</span>
+        <span class="saved" data-saved="youtube"></span>
+      </button>
+      <button class="choice" data-mode="amazon">
+        <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></svg></span>
+        <span class="name">Amazon</span>
+        <span class="desc">Product reviews by star rating, up to 100 per star. Uses the Grab bookmark.</span>
+        <span class="saved" data-saved="amazon"></span>
+      </button>
+      <button class="choice" data-mode="tiktok">
+        <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/></svg></span>
+        <span class="name">TikTok</span>
+        <span class="desc">Video comments and replies. Uses the Grab bookmark.</span>
+        <span class="saved" data-saved="tiktok"></span>
+      </button>
+      <button class="choice" data-mode="trustpilot">
+        <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.6"/></svg></span>
+        <span class="name">Trustpilot</span>
+        <span class="desc">Company reviews and the company's replies. Uses the Grab bookmark.</span>
+        <span class="saved" data-saved="trustpilot"></span>
+      </button>
+    </div>
+  </section>
+
+  <section id="p1" hidden>
+    <h2>Links<span class="badge" id="linkCount">0</span><span class="info" tabindex="0" aria-label="About links">i<span class="tip" role="tooltip">
+      <b>Add links</b>
+      <ul>
+        <li><kbd>Ctrl</kbd>+<kbd>V</kbd> anywhere: one link or a whole list</li>
+        <li>Or type a link and press <kbd>Enter</kbd></li>
+        <li>Duplicates are skipped; &times; removes a link</li>
+      </ul>
+      <b data-show="youtube">Link types</b>
+      <ul data-show="youtube">
+        <li>Video, <code>youtu.be</code>, Shorts and live links all work</li>
+      </ul>
+      <b data-show="reddit">Share links</b> <span data-show="reddit">(<code>/s/</code>)</span>
+      <ul data-show="reddit">
+        <li>Open the link, add <code>.json?limit=500&amp;raw_json=1</code> to the address, then grab it in step 2</li>
+      </ul>
+      <b data-show="trustpilot">Link types</b>
+      <ul data-show="trustpilot">
+        <li>Company pages like <code>trustpilot.com/review/example.com</code>, from any Trustpilot country site</li>
+      </ul>
+      <b data-show="tiktok">Link types</b>
+      <ul data-show="tiktok">
+        <li>Video links like <code>tiktok.com/@user/video/…</code></li>
+        <li>Short links (<code>vm.tiktok.com</code>): open them and grab; the video is added automatically</li>
+      </ul>
+      <b data-show="amazon">Link types</b>
+      <ul data-show="amazon">
+        <li>Any product or reviews link, from any Amazon store (.com, .com.au, .co.uk ...)</li>
+        <li>Short links (<code>amzn.to</code>, <code>a.co</code>): open them and grab; the product is added automatically</li>
+      </ul>
+    </span></span></h2>
+    <input id="bar" type="text" placeholder="Paste links" autocomplete="off" spellcheck="false">
+    <ul class="list" id="linkList"></ul>
+    <div class="actions">
+      <button class="btn" id="clear">Clear all</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="go2">Continue</button>
+    </div>
+  </section>
+
+  <section id="p2" hidden>
+    <h2>Grab<span class="badge" id="grabCount">0 / 0</span><span class="info" tabindex="0" aria-label="How to grab">i<span class="tip" role="tooltip">
+      <span data-show="youtube">
+        <b>Fetching</b>
+        <ul>
+          <li>Click <b>Fetch</b>; your API key is built in</li>
+          <li>Pulls every comment and every reply automatically</li>
+          <li>Uses about 1 of your 10,000 free daily units per 100 comments</li>
+          <li><b>Stop</b> keeps what's fetched so far; Fetch again finishes it</li>
+          <li>Counts can differ slightly from YouTube's: held-for-review and spam-filtered comments aren't returned</li>
+        </ul>
+      </span>
+      <span data-show="trustpilot">
+        <b>Set up once</b>
+        <ul>
+          <li>Click <b>Bookmark setup</b> and drag <b>Grab</b> to your bookmarks bar (the same one as Amazon and TikTok)</li>
+        </ul>
+        <b>For each company</b>
+        <ol>
+          <li>Click <b>Open next</b> (its Trustpilot page opens)</li>
+          <li>Click the <b>Grab</b> bookmark, tick the star levels and how many of each, then <b>Start</b></li>
+          <li>Click <b>Copy reviews</b>, close the tab, and press <kbd>Ctrl</kbd>+<kbd>V</kbd> here</li>
+        </ol>
+        <b>Good to know</b>
+        <ul>
+          <li>It reads the review pages in the background, 20 reviews a page; no clicking or scrolling</li>
+          <li>Any language or sort filter you set on the Trustpilot page first is kept</li>
+          <li>If Trustpilot asks you to log in to see more, log in and run it again; new reviews merge in</li>
+          <li>Copy blocked? Use <b>Save file</b> and drop the file on the dashed box</li>
+        </ul>
+      </span>
+      <span data-show="tiktok">
+        <b>Set up once</b>
+        <ul>
+          <li>Click <b>Bookmark setup</b> and drag <b>Grab</b> to your bookmarks bar (the same one as Amazon)</li>
+        </ul>
+        <b>For each video</b>
+        <ol>
+          <li>Click <b>Open next</b> (the video opens; be logged in to TikTok)</li>
+          <li>Click the <b>Grab</b> bookmark, choose how many comments and whether to include replies, then <b>Start</b></li>
+          <li>Click <b>Copy comments</b>, close the tab, and press <kbd>Ctrl</kbd>+<kbd>V</kbd> here</li>
+        </ol>
+        <b>Good to know</b>
+        <ul>
+          <li>It reads TikTok's comment feed directly; if TikTok blocks that, it scrolls the comments and opens replies for you (slower, keep the tab open)</li>
+          <li>Grabbing the same video again merges in new comments</li>
+          <li>Copy blocked? Use <b>Save file</b> and drop the file on the dashed box</li>
+        </ul>
+      </span>
+      <span data-show="amazon">
+        <b>Set up once</b>
+        <ul>
+          <li>Click <b>Bookmark setup</b> and drag <b>Grab</b> to your bookmarks bar (it also works on TikTok)</li>
+        </ul>
+        <b>For each product</b>
+        <ol>
+          <li>Click <b>Open next</b> (its reviews page opens; be logged in to Amazon)</li>
+          <li>Click the <b>Grab</b> bookmark, tick the star levels you want and how many of each, then <b>Start</b></li>
+          <li>A helper window loads each star list and clicks "Show more reviews" until it has enough</li>
+          <li>Click <b>Copy reviews</b>, close the tab, and press <kbd>Ctrl</kbd>+<kbd>V</kbd> here</li>
+        </ol>
+        <b>How many?</b>
+        <ul>
+          <li>Amazon shows at most 100 reviews per star level, so each ticked star is grabbed in turn (5&#9733; first)</li>
+          <li>e.g. only 5&#9733; with 100 = up to 100 five-star reviews; <b>All</b> with 100 = up to 500</li>
+          <li>Grabbing the same product again merges in new reviews and skips duplicates</li>
+        </ul>
+        <b>Good to know</b>
+        <ul>
+          <li>Allow pop-ups for Amazon so the helper window can open</li>
+          <li>Copy blocked? Use <b>Save file</b> and drop the file on the dashed box</li>
+          <li>Mac: <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd></li>
+        </ul>
+      </span>
+      <span data-show="reddit">
+        <b>For each thread</b>
+        <ol>
+          <li>Click <b>Open next</b> (a tab of raw text opens)</li>
+          <li>In that tab: <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>W</kbd></li>
+          <li>Back here: <kbd>Ctrl</kbd>+<kbd>V</kbd></li>
+        </ol>
+        <b>Auto-open next</b>
+        <ul>
+          <li>Opens the following thread after each paste</li>
+          <li>Nothing opens? Allow pop-ups for this page</li>
+        </ul>
+        <b>Good to know</b>
+        <ul>
+          <li>Error instead of text: log in to Reddit</li>
+          <li>Mac: <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd></li>
+          <li>Firefox: switch to "Raw Data" before copying</li>
+          <li>"~N hidden": extra comments; the numbered links are optional and grabbed the same way</li>
+          <li>Prefer files: <kbd>Ctrl</kbd>+<kbd>S</kbd> each page, then drop them on the dashed box</li>
+        </ul>
+      </span>
+    </span></span></h2>
+    <div id="track"><div id="fill"></div></div>
+    <div class="row" data-show="youtube">
+      <button class="btn primary" id="ytFetch">Fetch</button>
+      <button class="btn" id="ytStop" hidden>Stop</button>
+    </div>
+    <div data-show="reddit amazon tiktok trustpilot">
+      <div class="row">
+        <button class="btn primary" id="next">Open next</button>
+        <label><input type="checkbox" id="auto" checked> Auto-open next</label>
+        <span class="spacer"></span>
+        <button class="linkbtn" id="bmToggle" data-show="amazon tiktok trustpilot" aria-expanded="false" aria-controls="bmSetup">Bookmark setup</button>
+      </div>
+      <div class="setup" id="bmSetup" data-show="amazon tiktok trustpilot" hidden>
+        <p>Drag this button to your bookmarks bar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> shows the bar). One bookmark works on Amazon review pages, TikTok videos and Trustpilot company pages. Drag it again after updating this tool.</p>
+        <a class="btn primary" id="bookmarklet" href="#" title="Drag me to your bookmarks bar">&#9733; Grab</a>
+      </div>
+      <div id="drop">Drop .json files</div>
+    </div>
+    <input type="file" id="file" multiple accept=".json,.txt" hidden>
+    <ul class="list" id="list"></ul>
+    <div class="actions">
+      <button class="btn" data-go="1">Back</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="go3">Continue</button>
+    </div>
+  </section>
+
+  <section id="p3" hidden>
+    <h2>Download<span class="info" tabindex="0" aria-label="About the CSV">i<span class="tip" role="tooltip">
+      <b>Lean</b> (best for AI)
+      <ul>
+        <li>One row per <span data-show="reddit">post, comment or reply</span><span data-show="youtube">video, comment or reply</span><span data-show="amazon">product or review</span><span data-show="tiktok">video, comment or reply</span><span data-show="trustpilot">company, review or company reply</span>; one Text column</li>
+        <li>ID is <span data-show="reddit">Reddit's</span><span data-show="youtube">YouTube's</span><span data-show="amazon">Amazon's</span><span data-show="tiktok">TikTok's</span><span data-show="trustpilot">Trustpilot's</span> own ID; Link goes <span data-show="reddit youtube amazon trustpilot">straight to that <span data-show="reddit youtube">comment</span><span data-show="amazon trustpilot">review</span></span><span data-show="tiktok">to the video (TikTok has no per-comment links)</span></li>
+        <li data-show="amazon">The product row holds the average Rating, Total_ratings and product image</li>
+        <li data-show="youtube">The video row's Text is its description and Media its thumbnail</li>
+      </ul>
+      <b>Wide</b>
+      <ul>
+        <li>Separate columns for <span data-show="reddit">post, comment, reply and last level</span><span data-show="youtube">video, comment and reply (YouTube has no deeper levels)</span><span data-show="amazon">product and review</span><span data-show="tiktok">video, comment and reply</span><span data-show="trustpilot">company and review, with the company's reply alongside</span></li>
+        <li><b>Repeat parents</b> copies the <span data-show="reddit">post and parent comment</span><span data-show="youtube">video and parent comment</span><span data-show="amazon">product details</span><span data-show="tiktok">video and parent comment</span><span data-show="trustpilot">company details</span> onto every row</li>
+      </ul>
+      <b data-show="youtube">Same shape as the Reddit CSV</b>
+      <ul data-show="youtube">
+        <li>Video for Post, Channel for Subreddit, Likes for Upvotes, Is_Creator for Is_OP, plus Views</li>
+      </ul>
+      <b data-show="tiktok">Same shape as the YouTube CSV</b>
+      <ul data-show="tiktok">
+        <li>Creator for Channel, plus Author_name (display name) and Shares; the video row's Text is its caption and Media its cover</li>
+        <li>Comments read off the screen (when TikTok blocks its feed) have no date</li>
+      </ul>
+      <b data-show="trustpilot">Same shape as the Amazon CSV</b>
+      <ul data-show="trustpilot">
+        <li>Company for Product, Likes for Helpful, plus Experience_date and Language; the company row's Rating is its TrustScore</li>
+        <li>In Lean, a company's reply is its own row (Type reply, Depth 2) under the review</li>
+      </ul>
+      <b data-show="amazon">Same shape as the Reddit CSV</b>
+      <ul data-show="amazon">
+        <li>Product for Post, Store for Subreddit, Helpful votes for Upvotes, Verified purchase for Is_OP, plus Rating, Variant and Country</li>
+        <li>Dates in other languages are kept as Amazon wrote them</li>
+      </ul>
+      <b>Good to know</b>
+      <ul>
+        <li>The table previews the first 40 rows</li>
+        <li>Refreshing the page clears what you grabbed, so download first</li>
+      </ul>
+    </span></span></h2>
+    <div class="row">
+      <select id="layout">
+        <option value="lean">Lean</option>
+        <option value="wide">Wide</option>
+      </select>
+      <label id="repeatLabel"><input type="checkbox" id="repeat"> Repeat parents</label>
+      <span class="muted" id="summary"></span>
+    </div>
+    <div class="scroll" id="preview"></div>
+    <div class="actions">
+      <button class="btn" data-go="2">Back</button>
+      <button class="btn" id="reset">Start over</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="download">Download CSV</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const QUERY = "?limit=500&raw_json=1";
+const EXCEL_CELL_LIMIT = 32767;
+const LEAN_COLUMNS = [
+  "ID", "Type", "Post_ID", "Parent_ID", "Depth", "Subreddit", "Author", "Is_OP", "Upvotes", "Replies",
+  "Time", "Title", "Text", "Media", "Link",
+];
+const WIDE_COLUMNS = [
+  "Subreddit", "Post_title", "Post_upvote", "Post_author", "Post_text", "Number_of_comments", "Post_image",
+  "Comment_link",
+  "Main_comment_author", "Main_comment_post_time", "Main_comment_upvote", "Main_comment_text", "Main_comment_image",
+  "Reply_user", "Reply_text", "Reply_upvote", "Reply_time", "Reply_image",
+  "Last_level_comment_author", "Last_level_comment_text", "Last_level_upvote", "Last_level_comment_time",
+  "Post_url", "Post_time", "Post_link", "Depth", "Comment_id", "Parent_id",
+];
+// YouTube mirrors the Reddit layouts: Video for Post, Channel for Subreddit, Likes for Upvotes.
+const YT_LEAN_COLUMNS = [
+  "ID", "Type", "Video_ID", "Parent_ID", "Depth", "Channel", "Author", "Is_Creator", "Likes", "Replies", "Views",
+  "Time", "Title", "Text", "Media", "Link",
+];
+const YT_WIDE_COLUMNS = [
+  "Channel", "Video_title", "Video_likes", "Video_views", "Video_description", "Number_of_comments", "Video_thumbnail",
+  "Comment_link",
+  "Main_comment_author", "Main_comment_post_time", "Main_comment_likes", "Main_comment_text", "Main_comment_image",
+  "Reply_user", "Reply_text", "Reply_likes", "Reply_time", "Reply_image",
+  "Video_url", "Video_time", "Depth", "Comment_id", "Parent_id",
+];
+// Amazon mirrors them too: Product for Post, Store for Subreddit, Helpful for Upvotes, Verified for Is_OP.
+const AMZ_LEAN_COLUMNS = [
+  "ID", "Type", "Product_ID", "Parent_ID", "Depth", "Store", "Author", "Verified", "Rating", "Helpful", "Total_ratings",
+  "Time", "Title", "Text", "Variant", "Country", "Media", "Link",
+];
+const AMZ_WIDE_COLUMNS = [
+  "Store", "Product_title", "Product_rating", "Total_ratings", "Product_image",
+  "Review_link", "Review_author", "Review_time", "Review_rating", "Review_title", "Review_text", "Review_image",
+  "Verified", "Helpful", "Variant", "Country",
+  "Product_url", "Depth", "Review_id", "Parent_id",
+];
+// TikTok mirrors YouTube: Creator for Channel, plus the commenter's display name and Shares.
+const TT_LEAN_COLUMNS = [
+  "ID", "Type", "Video_ID", "Parent_ID", "Depth", "Creator", "Author", "Author_name", "Is_Creator", "Likes", "Replies", "Shares", "Views",
+  "Time", "Text", "Media", "Link",
+];
+const TT_WIDE_COLUMNS = [
+  "Creator", "Video_caption", "Video_likes", "Video_views", "Video_shares", "Number_of_comments", "Video_cover",
+  "Main_comment_author", "Main_comment_post_time", "Main_comment_likes", "Main_comment_text",
+  "Reply_user", "Reply_text", "Reply_likes", "Reply_time",
+  "Video_url", "Video_time", "Depth", "Comment_id", "Parent_id",
+];
+// Trustpilot mirrors Amazon: Company for Product, Likes for Helpful, plus Experience_date, Language and the company's reply.
+const TP_LEAN_COLUMNS = [
+  "ID", "Type", "Company_ID", "Parent_ID", "Depth", "Company", "Author", "Verified", "Rating", "Likes", "Total_reviews",
+  "Time", "Experience_date", "Title", "Text", "Country", "Language", "Link",
+];
+const TP_WIDE_COLUMNS = [
+  "Company", "Company_ID", "TrustScore", "Total_reviews", "Company_website",
+  "Review_link", "Review_author", "Review_time", "Experience_date", "Review_rating", "Review_title", "Review_text",
+  "Verified", "Likes", "Country", "Language", "Author_reviews", "Company_reply", "Company_reply_time",
+  "Company_url", "Depth", "Review_id", "Parent_id",
+];
+const COLUMN_SETS = {
+  reddit: { lean: LEAN_COLUMNS, wide: WIDE_COLUMNS },
+  youtube: { lean: YT_LEAN_COLUMNS, wide: YT_WIDE_COLUMNS },
+  amazon: { lean: AMZ_LEAN_COLUMNS, wide: AMZ_WIDE_COLUMNS },
+  tiktok: { lean: TT_LEAN_COLUMNS, wide: TT_WIDE_COLUMNS },
+  trustpilot: { lean: TP_LEAN_COLUMNS, wide: TP_WIDE_COLUMNS },
+};
+
+// ---------- links ----------
+
+// A YouTube link -> its 11-character video ID, or null.
+function youtubeId(token) {
+  const m = token.match(/(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i);
+  return m ? m[1] : null;
+}
+
+// An Amazon product link -> { host, asin }, or null. Works for any Amazon store (amazon.com, .com.au, .co.uk ...).
+function amazonLink(token) {
+  const m = token.match(/(?:\/\/|^)(?:www\.|smile\.|m\.)?(amazon\.(?:com?\.)?[a-z]{2,3})\/(?:[^\s?#]*?\/)?(?:dp|gp\/product|product-reviews|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?![A-Z0-9])/i);
+  return m ? { host: m[1].toLowerCase(), asin: m[2].toUpperCase() } : null;
+}
+
+// One pasted token -> a link entry, or null if it is not a Reddit, YouTube or Amazon link.
+// Reddit thread links get id + url (the .json address). Share links cannot be converted, so they only keep raw.
+function parseLink(token) {
+  const yt = youtubeId(token);
+  if (yt) return { key: "yt:" + yt, id: yt, platform: "youtube", raw: token, label: `youtube.com/watch?v=${yt}`, url: `https://www.youtube.com/watch?v=${yt}` };
+  const amz = amazonLink(token);
+  if (amz) return { key: "amz:" + amz.asin, id: amz.asin, platform: "amazon", raw: token, label: `${amz.host}/dp/${amz.asin}`, url: `https://www.${amz.host}/product-reviews/${amz.asin}/#ctc=${amz.asin}` };
+  const tp = trustpilotLink(token);
+  if (tp) return { key: "tp:" + tp.id, id: tp.id, platform: "trustpilot", raw: token, label: `trustpilot.com/review/${tp.id}`, url: `https://${tp.host}/review/${encodeURIComponent(tp.id)}#ctc=${encodeURIComponent(tp.id)}` };
+  const tt = tiktokLink(token);
+  if (tt) return { key: "tt:" + tt.id, id: tt.id, platform: "tiktok", raw: token, label: `tiktok.com/@${tt.user}/video/${tt.id}`, url: `https://www.tiktok.com/@${tt.user}/video/${tt.id}#ctc=${tt.id}` };
+  if (/^https?:\/\/(?:vm|vt)\.tiktok\.com\//i.test(token)) return { key: token, id: null, platform: "tiktok", raw: token, label: token, url: token };
+  // Short links (amzn.to, a.co) can't be read until opened; grabbing them adds the product anyway.
+  if (/^https?:\/\/(?:www\.)?(?:amzn\.(?:to|asia|eu)|a\.co)\//i.test(token)) return { key: token, id: null, platform: "amazon", raw: token, label: token, url: token };
+  const m = token.match(/reddit\.com\/((?:r|u|user)\/[^\/\s]+)\/comments\/([a-z0-9]+)/i);
+  const s = token.match(/redd\.it\/([a-z0-9]+)/i);
+  if (m) {
+    const id = m[2].toLowerCase();
+    return { key: id, id, platform: "reddit", raw: token, label: `${m[1]}/comments/${m[2]}`, url: `https://www.reddit.com/${m[1]}/comments/${m[2]}.json${QUERY}` };
+  }
+  if (s) {
+    const id = s[1].toLowerCase();
+    return { key: id, id, platform: "reddit", raw: token, label: `redd.it/${s[1]}`, url: `https://www.reddit.com/comments/${s[1]}.json${QUERY}` };
+  }
+  if (/^https?:\/\/[^\s]*reddit\.com\//i.test(token)) return { key: token, id: null, platform: "reddit", raw: token, label: token, url: null };
+  return null;
+}
+
+// Where a link's grabbed data lives in the store.
+const storeKey = e => ({ youtube: "yt_", amazon: "amz_", tiktok: "tt_", trustpilot: "tp_" }[e.platform] || "t3_") + e.id;
+
+// ---------- reading thread JSON ----------
+
+function walk(children, comments, stubs) {
+  for (const child of children) {
+    const d = child.data || {};
+    if (child.kind === "t1") {
+      if (!comments.has(d.name)) comments.set(d.name, d);
+      if (d.replies && typeof d.replies === "object") walk(d.replies.data.children, comments, stubs);
+    } else if (child.kind === "more") stubs.push(d);
+  }
+}
+
+// Files saved without raw_json=1 have & < > escaped. A bare one proves the file is raw.
+function isEscaped(post, comments) {
+  const texts = [post.title || "", post.selftext || "", ...[...comments.values()].map(c => c.body || "")];
+  if (texts.some(t => /[<>]|&(?!amp;|lt;|gt;)/.test(t))) return false;
+  return texts.some(t => /&(amp|lt|gt);/.test(t));
+}
+
+const unescape = t => (t || "").replace(/&(amp|lt|gt);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">" }[e]));
+
+// Adds one saved thread page to the store, merging with anything already there. Returns the thread.
+function addThread(store, data) {
+  let post, listing;
+  try {
+    post = data[0].data.children[0].data;
+    listing = data[1].data.children;
+    if (!post.name.startsWith("t3_")) throw 0;
+  } catch { throw new Error("That is not a Reddit thread page."); }
+  const comments = new Map(), stubs = [];
+  walk(listing, comments, stubs);
+  if (isEscaped(post, comments)) {
+    post.title = unescape(post.title);
+    post.selftext = unescape(post.selftext);
+    for (const c of comments.values()) c.body = unescape(c.body);
+  }
+  let t = store.get(post.name);
+  if (!t) store.set(post.name, t = { post, comments: new Map(), stubs: [] });
+  for (const [name, c] of comments) if (!t.comments.has(name)) t.comments.set(name, c);
+  t.stubs.push(...stubs);
+  return t;
+}
+
+// ---------- building rows ----------
+
+const when = utc => utc ? new Date(utc * 1000).toISOString().slice(0, 19).replace("T", " ") : "";
+const fullUrl = p => p ? "https://www.reddit.com" + p : "";
+const IMAGE_URL = /https?:\/\/[^\s<>()\[\]]+/g;
+const looksLikeImage = u => /\.(jpe?g|png|gif|webp)(\?|$)/i.test(u) || /\/\/(i|preview)\.redd\.it\//i.test(u) || /\/\/i\.imgur\.com\//i.test(u);
+
+function images(d, text) {
+  const found = [];
+  const meta = d.media_metadata || {};
+  const order = d.gallery_data ? d.gallery_data.items.map(i => i.media_id) : Object.keys(meta);
+  for (const id of order) {
+    const m = meta[id];
+    const u = m && (m.s && (m.s.u || m.s.gif || m.s.mp4) || m.ext);
+    if (u) found.push(u);
+  }
+  if (d.name && d.name.startsWith("t3_") && d.url && (d.post_hint === "image" || looksLikeImage(d.url))) found.push(d.url);
+  for (const u of (text || "").match(IMAGE_URL) || []) if (looksLikeImage(u)) found.push(u);
+  return [...new Set(found.map(u => u.replace(/&amp;/g, "&")))].join("\n");
+}
+
+function childrenByParent(comments) {
+  const byParent = new Map();
+  for (const [name, c] of comments) {
+    if (!byParent.has(c.parent_id)) byParent.set(c.parent_id, []);
+    byParent.get(c.parent_id).push(name);
+  }
+  return byParent;
+}
+
+
+// One row per post / comment / reply with a single Text column. ID is Reddit's own ID, so it never changes.
+function leanRows(t) {
+  const { post, comments } = t, rows = [];
+  const byParent = childrenByParent(comments);
+  const below = new Map();
+  const countBelow = name => {
+    if (!below.has(name)) below.set(name, (byParent.get(name) || []).reduce((n, k) => n + 1 + countBelow(k), 0));
+    return below.get(name);
+  };
+  const postText = post.selftext || "";
+  const media = [images(post, postText), !post.is_self && post.url ? post.url : ""].filter(Boolean).join("\n");
+  rows.push({
+    ID: post.id, Type: "post", Post_ID: post.id, Parent_ID: "", Depth: 0, Subreddit: post.subreddit || "",
+    Author: post.author || "", Is_OP: "yes", Upvotes: post.score ?? "", Replies: post.num_comments ?? "",
+    Time: when(post.created_utc), Title: post.title || "", Text: postText,
+    Media: [...new Set(media.split("\n"))].join("\n"), Link: fullUrl(post.permalink),
+  });
+  function emit(name, depth) {
+    const c = comments.get(name), kids = byParent.get(name) || [];
+    rows.push({
+      ID: c.id, Type: depth === 1 ? "comment" : "reply", Post_ID: post.id, Parent_ID: (c.parent_id || "").split("_").pop(),
+      Depth: depth ?? "", Subreddit: post.subreddit || "", Author: c.author || "",
+      Is_OP: c.author && c.author === post.author && c.author !== "[deleted]" ? "yes" : "",
+      Upvotes: c.score ?? "", Replies: countBelow(name), Time: when(c.created_utc),
+      Title: "", Text: c.body || "", Media: images(c, c.body), Link: fullUrl(c.permalink),
+    });
+    for (const kid of kids) emit(kid, depth == null ? null : depth + 1);
+  }
+  for (const name of byParent.get(post.name) || []) emit(name, 1);
+  for (const [parent, kids] of byParent)
+    if (parent !== post.name && !comments.has(parent)) for (const name of kids) emit(name, null);
+  return rows;
+}
+
+function threadRows(t, repeat) {
+  const post = t.post, comments = t.comments, rows = [];
+  const postUrl = fullUrl(post.permalink);
+  const postId = { Subreddit: post.subreddit || "", Post_title: post.title || "" };
+  const postCells = {
+    ...postId,
+    Post_upvote: post.score ?? "", Post_author: post.author || "", Post_text: post.selftext || "",
+    Number_of_comments: post.num_comments ?? "", Post_image: images(post, post.selftext),
+    Post_url: postUrl, Post_time: when(post.created_utc),
+    Post_link: !post.is_self && post.url ? post.url : "",
+  };
+  const mainCells = c => ({
+    Main_comment_author: c.author || "", Main_comment_post_time: when(c.created_utc),
+    Main_comment_upvote: c.score ?? "", Main_comment_text: c.body || "", Main_comment_image: images(c, c.body),
+  });
+  const replyCells = c => ({
+    Reply_user: c.author || "", Reply_text: c.body || "", Reply_upvote: c.score ?? "",
+    Reply_time: when(c.created_utc), Reply_image: images(c, c.body),
+  });
+  const lastCells = c => ({
+    Last_level_comment_author: c.author || "", Last_level_comment_text: c.body || "",
+    Last_level_upvote: c.score ?? "", Last_level_comment_time: when(c.created_utc),
+  });
+
+  const byParent = childrenByParent(comments);
+
+  if (!repeat || comments.size === 0)
+    rows.push({ ...postCells, Comment_link: postUrl, Depth: 0, Comment_id: post.id, Parent_id: "" });
+
+  // main = the top-level comment this row sits under, reply = the level-2 comment it sits under
+  function emit(name, depth, main, reply) {
+    const c = comments.get(name);
+    if (depth === 1) main = c;
+    if (depth === 2) reply = c;
+    const own = depth === 1 ? mainCells(c) : depth === 2 ? replyCells(c) : lastCells(c);
+    const parents = repeat ? { ...postCells, ...(main && depth > 1 ? mainCells(main) : {}), ...(reply && depth > 2 ? replyCells(reply) : {}) } : postId;
+    rows.push({
+      ...parents, ...own, Comment_link: fullUrl(c.permalink),
+      Depth: depth ?? "", Comment_id: c.id, Parent_id: (c.parent_id || "").split("_").pop(),
+    });
+    for (const kid of byParent.get(name) || []) emit(kid, depth == null ? null : depth + 1, main, reply);
+  }
+  for (const name of byParent.get(post.name) || []) emit(name, 1);
+  // Comments whose parent was never saved: depth unknown
+  for (const [parent, kids] of byParent)
+    if (parent !== post.name && !comments.has(parent)) for (const name of kids) emit(name, null);
+  return rows;
+}
+
+// Stubs still unfilled after merging: estimated missing comments and the links that would fill them.
+function openGaps(t) {
+  const { post, comments } = t;
+  const hasChildren = new Set([...comments.values()].map(c => c.parent_id));
+  const stem = fullUrl(post.permalink).replace(/\/$/, "");
+  let missing = 0;
+  const links = new Set(), seen = new Set();
+  for (const s of t.stubs) {
+    const parent = s.parent_id || "", children = s.children || [];
+    const key = parent + "|" + children.join(",");  // the same stub arrives again when a page is re-added
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const kids = children.filter(k => !comments.has("t1_" + k));
+    if (s.id === "_") { // "continue this thread"
+      if (hasChildren.has(parent)) continue;
+      missing += 1;
+      links.add(`${stem}/${parent.split("_").pop()}.json${QUERY}`);
+    } else if (kids.length) {
+      missing += kids.length === children.length ? Math.max(s.count || 0, kids.length) : kids.length;
+      if (parent.startsWith("t1_")) links.add(`${stem}/${parent.split("_").pop()}.json${QUERY}`);
+      else for (const k of kids) links.add(`${stem}/${k}.json${QUERY}`);
+    }
+  }
+  return { missing, links: [...links] };
+}
+
+// ---------- YouTube ----------
+
+// Your YouTube Data API key, built in. Anyone with a copy of this file can use it, so share the file with care.
+const YT_API_KEY = "AIzaSyD5MSAK5r8KXDNPN_tnBFA1603_doJvLyw";
+const YT_API = "https://www.googleapis.com/youtube/v3/";
+// Errors that will hit every video, so fetching stops instead of moving on.
+const YT_FATAL = new Set(["quotaExceeded", "dailyLimitExceeded", "keyInvalid", "keyExpired", "accessNotConfigured", "ipRefererBlocked", "network"]);
+
+function ytError(reason, message, status) {
+  const msg = message || "";
+  let text, fatal = YT_FATAL.has(reason);
+  if (reason === "quotaExceeded" || reason === "dailyLimitExceeded") text = "Your daily YouTube quota is used up. It resets at midnight US Pacific time; what was fetched is kept.";
+  else if (reason === "keyInvalid" || /api key not valid/i.test(msg)) { text = "That API key isn't valid. Check it was copied in full."; fatal = true; }
+  else if (reason === "keyExpired" || /api key expired/i.test(msg)) { text = "That API key has expired. Create a new one in Google Cloud > Credentials."; fatal = true; }
+  else if (reason === "accessNotConfigured" || /has not been used in project|is disabled/i.test(msg)) { text = "The YouTube Data API isn't enabled for this key's project. Enable it in Google Cloud > APIs & Services > Library."; fatal = true; }
+  else if (/referer|referrer|ip address/i.test(msg)) { text = "This key has website or IP restrictions that block this page. Remove them in Google Cloud > Credentials."; fatal = true; }
+  else if (reason === "commentsDisabled") text = "Comments are turned off on this video.";
+  else if (reason === "videoNotFound" || status === 404) text = "Video not found (private, deleted or a wrong link).";
+  else text = msg || `YouTube returned an error (${status}).`;
+  const e = new Error(text);
+  e.reason = reason; e.fatal = fatal;
+  return e;
+}
+
+async function ytGet(fetchFn, path, params, key, signal) {
+  const url = YT_API + path + "?" + new URLSearchParams({ ...params, key });
+  let res;
+  try { res = await fetchFn(url, { signal }); }
+  catch (e) {
+    if (e.name === "AbortError") throw e;
+    throw ytError("network", "Couldn't reach YouTube. Check your internet connection.", 0);
+  }
+  let body = {};
+  try { body = await res.json(); } catch {}
+  if (!res.ok) {
+    const err = body.error || {};
+    throw ytError((err.errors && err.errors[0] && err.errors[0].reason) || "", err.message, res.status);
+  }
+  return body;
+}
+
+function ytComment(s, id, parentId, replyCount) {
+  return {
+    id, parentId: parentId || "", author: s.authorDisplayName || "",
+    authorChannelId: (s.authorChannelId && s.authorChannelId.value) || "",
+    text: s.textOriginal ?? s.textDisplay ?? "", likes: s.likeCount ?? "",
+    publishedAt: s.publishedAt || "", replyCount: replyCount ?? "",
+  };
+}
+
+// Runs fn over items, a few at a time.
+async function pool(items, limit, fn) {
+  let i = 0;
+  const worker = async () => { while (i < items.length) await fn(items[i++]); };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+// Fetches one video, every comment and every reply into a thread object.
+// onThread(t) is called as soon as the video details arrive, so a stopped fetch still keeps what it got.
+async function ytFetchVideo(fetchFn, videoId, key, { signal, onThread = () => {}, onProgress = () => {} } = {}) {
+  const v = await ytGet(fetchFn, "videos", { part: "snippet,statistics", id: videoId }, key, signal);
+  const item = v.items && v.items[0];
+  if (!item) throw ytError("videoNotFound", "", 404);
+  const sn = item.snippet || {}, st = item.statistics || {}, th = sn.thumbnails || {};
+  const thumb = th.maxres || th.standard || th.high || th.medium || th.default || {};
+  const t = {
+    platform: "youtube", complete: false, note: "", comments: new Map(),
+    video: {
+      id: videoId, title: sn.title || "", channel: sn.channelTitle || "", channelId: sn.channelId || "",
+      description: sn.description || "", publishedAt: sn.publishedAt || "", thumbnail: thumb.url || "",
+      views: st.viewCount ?? "", likes: st.likeCount ?? "", commentCount: st.commentCount ?? "",
+    },
+  };
+  onThread(t);
+
+  // Top-level comments, 100 per page. Threads with more replies than the 5 included are fetched after.
+  const needReplies = [];
+  let pageToken = "";
+  try {
+    do {
+      const page = await ytGet(fetchFn, "commentThreads", {
+        part: "snippet,replies", videoId, maxResults: 100, textFormat: "plainText", ...(pageToken ? { pageToken } : {}),
+      }, key, signal);
+      for (const th of page.items || []) {
+        const top = th.snippet.topLevelComment, total = th.snippet.totalReplyCount || 0;
+        t.comments.set(top.id, ytComment(top.snippet, top.id, "", total));
+        const included = (th.replies && th.replies.comments) || [];
+        for (const r of included) t.comments.set(r.id, ytComment(r.snippet, r.id, top.id));
+        if (total > included.length) needReplies.push(top.id);
+      }
+      pageToken = page.nextPageToken || "";
+      onProgress(t);
+    } while (pageToken);
+  } catch (e) {
+    if (e.reason !== "commentsDisabled") throw e;
+    t.note = "comments off";
+    t.complete = true;
+    onProgress(t);
+    return t;
+  }
+
+  await pool(needReplies, 4, async parentId => {
+    let token = "";
+    do {
+      const page = await ytGet(fetchFn, "comments", {
+        part: "snippet", parentId, maxResults: 100, textFormat: "plainText", ...(token ? { pageToken: token } : {}),
+      }, key, signal);
+      for (const r of page.items || []) t.comments.set(r.id, ytComment(r.snippet, r.id, parentId));
+      token = page.nextPageToken || "";
+      onProgress(t);
+    } while (token);
+  });
+  t.complete = true;
+  onProgress(t);
+  return t;
+}
+
+const ytWhen = iso => iso ? iso.slice(0, 19).replace("T", " ") : "";
+const ytVideoUrl = id => `https://www.youtube.com/watch?v=${id}`;
+const ytCommentUrl = (videoId, commentId) => `${ytVideoUrl(videoId)}&lc=${commentId}`;
+const ytImages = text => [...new Set(((text || "").match(IMAGE_URL) || []).filter(looksLikeImage))].join("\n");
+
+// Top-level comments in fetched order (newest first); replies oldest first, as YouTube shows them.
+function ytTree(t) {
+  const top = [], replies = new Map();
+  for (const c of t.comments.values()) {
+    if (!c.parentId) { top.push(c); continue; }
+    if (!replies.has(c.parentId)) replies.set(c.parentId, []);
+    replies.get(c.parentId).push(c);
+  }
+  for (const list of replies.values()) list.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+  return { top, replies };
+}
+
+function ytLeanRows(t) {
+  const v = t.video, rows = [], { top, replies } = ytTree(t);
+  rows.push({
+    ID: v.id, Type: "video", Video_ID: v.id, Parent_ID: "", Depth: 0, Channel: v.channel, Author: v.channel,
+    Is_Creator: "yes", Likes: v.likes, Replies: v.commentCount, Views: v.views, Time: ytWhen(v.publishedAt),
+    Title: v.title, Text: v.description, Media: v.thumbnail, Link: ytVideoUrl(v.id),
+  });
+  const row = (c, depth, n) => ({
+    ID: c.id, Type: depth === 1 ? "comment" : "reply", Video_ID: v.id, Parent_ID: c.parentId || v.id, Depth: depth,
+    Channel: v.channel, Author: c.author, Is_Creator: c.authorChannelId && c.authorChannelId === v.channelId ? "yes" : "",
+    Likes: c.likes, Replies: n, Views: "", Time: ytWhen(c.publishedAt), Title: "", Text: c.text,
+    Media: ytImages(c.text), Link: ytCommentUrl(v.id, c.id),
+  });
+  for (const c of top) {
+    const kids = replies.get(c.id) || [];
+    rows.push(row(c, 1, c.replyCount === "" ? kids.length : c.replyCount));
+    for (const r of kids) rows.push(row(r, 2, 0));
+  }
+  return rows;
+}
+
+function ytWideRows(t, repeat) {
+  const v = t.video, rows = [], { top, replies } = ytTree(t);
+  const videoId = { Channel: v.channel, Video_title: v.title };
+  const videoCells = {
+    ...videoId, Video_likes: v.likes, Video_views: v.views, Video_description: v.description,
+    Number_of_comments: v.commentCount, Video_thumbnail: v.thumbnail, Video_url: ytVideoUrl(v.id), Video_time: ytWhen(v.publishedAt),
+  };
+  const mainCells = c => ({
+    Main_comment_author: c.author, Main_comment_post_time: ytWhen(c.publishedAt), Main_comment_likes: c.likes,
+    Main_comment_text: c.text, Main_comment_image: ytImages(c.text),
+  });
+  const replyCells = c => ({
+    Reply_user: c.author, Reply_text: c.text, Reply_likes: c.likes, Reply_time: ytWhen(c.publishedAt), Reply_image: ytImages(c.text),
+  });
+  if (!repeat || top.length === 0)
+    rows.push({ ...videoCells, Comment_link: ytVideoUrl(v.id), Depth: 0, Comment_id: v.id, Parent_id: "" });
+  for (const c of top) {
+    rows.push({ ...(repeat ? videoCells : videoId), ...mainCells(c), Comment_link: ytCommentUrl(v.id, c.id), Depth: 1, Comment_id: c.id, Parent_id: v.id });
+    for (const r of replies.get(c.id) || [])
+      rows.push({ ...(repeat ? { ...videoCells, ...mainCells(c) } : videoId), ...replyCells(r), Comment_link: ytCommentUrl(v.id, r.id), Depth: 2, Comment_id: r.id, Parent_id: c.id });
+  }
+  return rows;
+}
+
+// ---------- Amazon ----------
+
+const AMZ_SOURCE = "comments-to-csv/amazon";
+
+// Runs on an Amazon page as a bookmark. It asks which star levels and how many of each, opens each star
+// list in a helper window, clicks "Show more reviews" until it has enough, then offers Copy / Save file. It is turned into the bookmark's link with toString(),
+// so it must stay self-contained, and it uses only block comments and explicit semicolons because some
+// browsers strip line breaks from bookmarks.
+function amazonGrabber() {
+  var SOURCE = "comments-to-csv/amazon";
+  if (window.__ctcGrab && document.body.contains(window.__ctcGrab)) { window.__ctcGrab.style.outline = "4px solid #ff9900"; return; }
+  /* Amazon shows at most 100 reviews per star level, so each ticked level is its own list, run in turn 5 to 1. */
+  var MAX = 100;
+  var LISTS = [["five_star", "5\u2605", 5], ["four_star", "4\u2605", 4], ["three_star", "3\u2605", 3], ["two_star", "2\u2605", 2], ["one_star", "1\u2605", 1]];
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem("ctcGrab") || "{}") || {}; } catch (e) { saved = {}; }
+  var box = document.createElement("div");
+  window.__ctcGrab = box;
+  box.style.cssText = "position:fixed;z-index:2147483647;top:16px;right:16px;width:340px;padding:16px;background:#fff;color:#111;border:2px solid #ff9900;border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;text-align:left";
+  var b = "font:600 14px system-ui,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111;cursor:pointer;";
+  var chip = "display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #ccc;border-radius:999px;cursor:pointer;font-weight:600;user-select:none";
+  var savedLists = (saved.lists || []).filter(function (v) { return v !== "all_stars"; });
+  if (!savedLists.length) savedLists = LISTS.map(function (l) { return l[0]; });
+  var chips = '<label style="' + chip + '"><input type="checkbox" data-all style="margin:0">All</label>' + LISTS.map(function (l) {
+    var on = savedLists.indexOf(l[0]) !== -1;
+    return '<label style="' + chip + '"><input type="checkbox" data-star value="' + l[0] + '"' + (on ? " checked" : "") + ' style="margin:0">' + l[1] + "</label>";
+  }).join("");
+  box.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:8px">Grab reviews</div>' +
+    '<div data-form><div style="font-weight:600;margin-bottom:6px">Which reviews?</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + chips + "</div>" +
+    '<div style="font-weight:600;margin:12px 0 6px">How many per star? <span style="font-weight:400;color:#666">(max 100)</span></div>' +
+    '<div style="display:flex;align-items:center;gap:10px"><input data-per type="number" min="1" max="100" step="10" value="' + Math.min(saved.per || MAX, MAX) + '" style="width:90px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;font:inherit">' +
+    '<span data-total style="color:#555"></span></div>' +
+    '<div style="font-size:12px;color:#666;margin-top:8px">Each ticked star is grabbed in turn (5\u2605 first), up to this many each. Amazon shows at most 100 per star.</div></div>' +
+    '<div data-msg style="margin-top:10px"></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button data-start style="' + b + 'background:#ff9900;border-color:#ff9900">Start</button>' +
+    '<button data-copy style="' + b + 'background:#ff9900;border-color:#ff9900">Copy reviews</button>' +
+    '<button data-save style="' + b + '">Save file</button><button data-stop style="' + b + '">Stop</button><button data-close style="' + b + '">Close</button></div>';
+  document.body.appendChild(box);
+  var el = function (s) { return box.querySelector(s); };
+  var msg = function (t) { el("[data-msg]").textContent = t; };
+  var show = function (s, on) { el(s).style.display = on ? "" : "none"; };
+  show("[data-copy]", false); show("[data-save]", false); show("[data-stop]", false);
+  var stopped = false, payload = "", total = 0, asin = "", helper = null, lastReport = "";
+  var starBoxes = function () { return Array.prototype.slice.call(box.querySelectorAll("[data-star]")); };
+  var picked = function () { return starBoxes().filter(function (i) { return i.checked; }).map(function (i) { return i.value; }); };
+  var perValue = function () { var n = parseInt(el("[data-per]").value, 10); return n > 0 ? Math.min(n, MAX) : MAX; };
+  var updateTotal = function () {
+    var n = picked().length, per = perValue();
+    el("[data-all]").checked = n === LISTS.length;
+    el("[data-total]").textContent = !n ? "Pick at least one star" : "Up to " + (n * per).toLocaleString() + " reviews" + (n > 1 ? " (" + n + " star levels \u00d7 " + per + ")" : "");
+  };
+  box.querySelector("[data-form]").addEventListener("input", function (e) {
+    if (e.target.hasAttribute("data-all")) { var on = e.target.checked; starBoxes().forEach(function (i) { i.checked = on; }); }
+    updateTotal();
+  });
+  updateTotal();
+  el("[data-stop]").onclick = function () { stopped = true; msg("Stopping..."); };
+  el("[data-close]").onclick = function () { stopped = true; if (helper && !helper.closed) helper.close(); box.remove(); window.__ctcGrab = null; };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var REVIEW = '[data-hook="review"]';
+  var count = function (d) { return d.querySelectorAll(REVIEW).length; };
+  var visible = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  var txt = function (e) { return e ? (e.innerText || e.textContent || "").replace(/[ \t ]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : ""; };
+  var clean = function (e, drop, sep) {
+    if (!e) return "";
+    var c = e.cloneNode(true);
+    c.querySelectorAll(drop).forEach(function (x) { x.replaceWith(sep || ""); });
+    c.querySelectorAll("br").forEach(function (x) { x.replaceWith("\n"); });
+    return c.textContent.replace(/[ \t ]+/g, " ").replace(/ *\n */g, "\n").trim();
+  };
+  var num = function (s) { var m = String(s || "").replace(/(\d)[,.\s ](?=\d{3}(\D|$))/g, "$1").match(/\d+/); return m ? Number(m[0]) : ""; };
+  var stars = function (e) {
+    if (!e) return "";
+    var m = (e.textContent || "").match(/(\d+(?:[.,]\d)?)/);
+    if (m) return Number(m[1].replace(",", "."));
+    m = String(e.className || "").match(/a-star-(?:mini-)?(\d)(?:-(\d))?/);
+    return m ? Number(m[1] + (m[2] ? "." + m[2] : "")) : "";
+  };
+  var helpful = function (s) { if (!s) return ""; if (/^(one|a|an|1)\s/i.test(s)) return 1; return num(s); };
+  var findMore = function (d) {
+    var hooked = d.querySelector('[data-hook="show-more-button"]');
+    if (hooked && visible(hooked)) return hooked;
+    var els = d.querySelectorAll('button, input[type="submit"], a, .a-button');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i], t = (e.innerText || e.value || "").trim();
+      if (!/^(show|see|load|view)\s+(\d+\s+)?more\s+reviews?$/i.test(t) || !visible(e)) continue;
+      if (e.tagName === "A") { var h = e.getAttribute("href") || ""; if (h && h !== "#" && h.indexOf("javascript:") !== 0) continue; }
+      return e;
+    }
+    return null;
+  };
+  var product = function () {
+    var q = function (s) { return document.querySelector(s); };
+    var link = q('[data-hook="product-link"]');
+    var a = (location.pathname.match(/\/(?:product-reviews|dp|gp\/product|gp\/aw\/d|gp\/aw\/cr)\/([A-Z0-9]{10})/i) || [])[1] ||
+      (link && ((link.getAttribute("href") || "").match(/\/dp\/([A-Z0-9]{10})/i) || [])[1]) || (q("#ASIN") || {}).value || "";
+    var img = q('[data-hook="cr-product-image"] img, img[data-hook="cr-product-image"], #landingImage');
+    /* Every product ID in sight (the one the tool tagged the page with, the page's, the product link's, the canonical one),
+       so the tool can match this grab to your link even when Amazon redirected a variant to its main listing. */
+    var canon = ((q('link[rel="canonical"]') || {}).href || "").match(/\/(?:dp|product-reviews)\/([A-Z0-9]{10})/i);
+    var aliases = [];
+    [(location.hash.match(/ctc=([A-Z0-9]{10})/i) || [])[1], a, link && ((link.getAttribute("href") || "").match(/\/dp\/([A-Z0-9]{10})/i) || [])[1], canon && canon[1]]
+      .forEach(function (x) { if (x && aliases.indexOf(x.toUpperCase()) === -1) aliases.push(x.toUpperCase()); });
+    return {
+      asin: a.toUpperCase(), aliases: aliases, host: location.hostname.replace(/^www\./, ""),
+      title: txt(link) || txt(q("#productTitle")) || document.title.replace(/^Amazon\.[^:]*:\s*/i, "").replace(/^Customer reviews:\s*/i, ""),
+      rating: stars(q('[data-hook="rating-out-of-text"], [data-hook="average-star-rating"], #acrPopover')),
+      ratingCount: num(txt(q('[data-hook="total-review-count"], #acrCustomerReviewText'))),
+      image: img ? (img.getAttribute("data-old-hires") || img.src || "") : ""
+    };
+  };
+  var collect = function (d) {
+    var seen = {}, out = [];
+    d.querySelectorAll(REVIEW).forEach(function (r) {
+      var id = (r.id || r.getAttribute("data-review-id") || "").replace(/^customer_review(_foreign)?-/, "");
+      var title = clean(r.querySelector('[data-hook="review-title"]'), "i, .a-icon-alt, .a-letter-space").replace(/^\d+(?:[.,]\d)? out of 5 stars\s*/i, "");
+      var date = txt(r.querySelector('[data-hook="review-date"]'));
+      var author = txt(r.querySelector(".a-profile-name"));
+      if (!id) id = [author, title, date].join("|");
+      if (seen[id]) return;
+      seen[id] = 1;
+      var text = txt(r.querySelector('[data-hook="review-body"]')).replace(/\s*(Read more|Read less|See more|See less)\s*$/i, "");
+      var imgs = [];
+      r.querySelectorAll('img[data-hook="review-image-tile"], [data-hook="review-image-tile"] img, img.review-image-tile, .review-image-tile-section img').forEach(function (i) {
+        var u = i.getAttribute("data-src") || i.src;
+        if (u) imgs.push(u.replace(/\._[A-Za-z0-9,_-]+_?\.(jpe?g|png|gif|webp)$/i, ".$1"));
+      });
+      var link = r.querySelector('a[data-hook="review-title"]');
+      out.push({
+        id: id, author: author,
+        rating: stars(r.querySelector('[data-hook="review-star-rating"], [data-hook="cmps-review-star-rating"], i[class*="a-star"]')),
+        title: title, date: date,
+        verified: !!r.querySelector('[data-hook="avp-badge"], [data-hook="avp-badge-linkless"]'),
+        variant: clean(r.querySelector('[data-hook="format-strip"], [data-hook="format-strip-linkless"]'), "i", "\n").split(/\s*\n\s*/).filter(Boolean).join(" | "),
+        text: text,
+        helpful: helpful(txt(r.querySelector('[data-hook="helpful-vote-statement"]'))),
+        images: imgs.filter(function (u, n) { return imgs.indexOf(u) === n; }),
+        link: link && link.getAttribute("href") ? new URL(link.getAttribute("href"), location.href).href : (/^R[A-Z0-9]+$/.test(id) ? location.origin + "/gp/customer-reviews/" + id : "")
+      });
+    });
+    return out;
+  };
+  var RATING = '[data-hook="review-star-rating"], [data-hook="cmps-review-star-rating"], i[class*="a-star"]';
+  var ratingOf = function (r) { var v = stars(r.querySelector(RATING)); return v === "" ? 0 : Math.round(v); };
+  /* How many loaded reviews have the wanted star rating (want 0 = any). */
+  var matching = function (d, want) {
+    var n = 0;
+    d.querySelectorAll(REVIEW).forEach(function (r) { if (!want || ratingOf(r) === want) n++; });
+    return n;
+  };
+  /* True when the first loaded reviews all have the wanted rating, i.e. Amazon applied the star filter. */
+  var filtered = function (d, want) {
+    var rs = Array.prototype.slice.call(d.querySelectorAll(REVIEW), 0, 5);
+    return !want || (rs.length > 0 && rs.every(function (r) { return ratingOf(r) === want; }));
+  };
+  /* Applies the star filter with Amazon's own dropdown on the page, for when the link's filter is ignored. */
+  var filterByDropdown = async function (d, value) {
+    var sel = d.querySelector('select[name="filterByStar"], #star-count-dropdown');
+    if (!sel || !sel.querySelector('option[value="' + value + '"]')) return false;
+    var first = d.querySelector(REVIEW);
+    sel.value = value;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    for (var t = 0; t < 15000 && !stopped; t += 300) {
+      await sleep(300);
+      var now = d.querySelector(REVIEW);
+      if (now && now !== first && (!first || !d.body.contains(first))) { await sleep(600); return true; }
+    }
+    return false;
+  };
+  /* Keeps clicking "Show more reviews" in document d until it has quota reviews with the wanted star (0 = all) or there are no more. */
+  var harvest = async function (d, quota, label, want) {
+    var clicks = 0;
+    while (!stopped && clicks < 300) {
+      var n = count(d), m = matching(d, want);
+      msg(label + ": " + m + (quota ? " of " + quota : "") + " found...");
+      if (quota && m >= quota) break;
+      var more = findMore(d);
+      if (!more) break;
+      var target = (more.matches(".a-button") && more.querySelector("input, button, a")) || more;
+      target.click();
+      clicks++;
+      var waited = 0;
+      while (!stopped && count(d) <= n && waited < 15000) { await sleep(300); waited += 300; }
+      if (count(d) <= n) break;
+      await sleep(500 + Math.random() * 700);
+    }
+    var got = collect(d).filter(function (r) { return !want || Math.round(r.rating || 0) === want; });
+    return quota ? got.slice(0, quota) : got;
+  };
+  /* Loads url in the helper window and waits for the new page to finish loading. */
+  var openIn = async function (w, url) {
+    var before = "";
+    try { before = w.location.href; } catch (e) { before = ""; }
+    w.location.href = url;
+    for (var t = 0; t < 40000 && !stopped; t += 300) {
+      await sleep(300);
+      var d = null;
+      try { d = w.document; if (d.URL === before || d.readyState === "loading" || !d.body) d = null; } catch (e) { d = null; }
+      if (!d) continue;
+      for (var u = 0; u < 10000 && !stopped && !d.querySelector(REVIEW); u += 300) await sleep(300);
+      return d;
+    }
+    return null;
+  };
+  var finish = function (reviews, p, note, report) {
+    show("[data-stop]", false);
+    if (helper && !helper.closed) helper.close();
+    if (!reviews.length) { msg((note || "") + "No reviews found. Make sure you're logged in to Amazon, then click the bookmark again."); return; }
+    total = reviews.length; asin = p.asin;
+    payload = JSON.stringify({ source: SOURCE, version: 1, grabbedAt: new Date().toISOString(), page: location.href, product: p, reviews: reviews });
+    msg((note || "") + (stopped ? "Stopped early. " : "") + "Collected " + total + " review" + (total === 1 ? "" : "s") + (report ? " (" + report + ")" : "") + ". Click Copy reviews, then paste into the CSV tool.");
+    lastReport = report || "";
+    show("[data-copy]", true); show("[data-save]", true);
+  };
+  el("[data-start]").onclick = async function () {
+    var lists = picked(), per = perValue();
+    if (!lists.length) { msg("Tick at least one star level."); return; }
+    el("[data-per]").value = per;
+    try { localStorage.setItem("ctcGrab", JSON.stringify({ lists: lists, per: per })); } catch (e) {}
+    var p = product();
+    show("[data-form]", false); show("[data-start]", false); show("[data-stop]", true);
+    if (!p.asin) {
+      var here = await harvest(document, per, "This page");
+      finish(here, p, "Couldn't tell which product this is, so only this page was grabbed. ");
+      return;
+    }
+    helper = window.open("about:blank", "ctcHelper", "popup,width=1000,height=800");
+    if (!helper) {
+      var only = await harvest(document, per, "This page");
+      finish(only, p, "Pop-ups are blocked for Amazon, so only this page's list was grabbed. Allow pop-ups to grab each star level. ");
+      return;
+    }
+    window.focus();
+    var all = [], seen = {}, report = [];
+    for (var i = 0; i < lists.length && !stopped; i++) {
+      var list = LISTS.filter(function (l) { return l[0] === lists[i]; })[0], label = list[1], want = list[2], note = "";
+      msg(label + ": opening...");
+      var d = await openIn(helper, location.origin + "/product-reviews/" + p.asin + "/?ie=UTF8&reviewerType=all_reviews&filterByStar=" + lists[i]);
+      if (!d) { report.push(label + " 0 (page didn't load)"); continue; }
+      if (/\/ap\/signin/.test(d.URL)) { stopped = true; finish(all, p, "Amazon asked you to sign in. Log in, then run the bookmark again. "); return; }
+      if (!filtered(d, want) && d.querySelector(REVIEW)) {
+        msg(label + ": applying the star filter on the page...");
+        if (!(await filterByDropdown(d, lists[i])) || !filtered(d, want)) note = "filter ignored, kept matches only";
+      }
+      var got = await harvest(d, per, label, want);
+      got.forEach(function (r) { if (!seen[r.id]) { seen[r.id] = 1; all.push(r); } });
+      report.push(label + " " + got.length + (note ? " (" + note + ")" : ""));
+    }
+    finish(all, p, "", report.join(" \u00b7 "));
+  };
+  el("[data-copy]").onclick = function () {
+    var done = function () { msg("Copied " + total + " review" + (total === 1 ? "" : "s") + (lastReport ? " (" + lastReport + ")" : "") + ". Now paste into the CSV tool (Ctrl+V, or Cmd+V on Mac)."); };
+    var fallback = function () {
+      var ta = document.createElement("textarea"); ta.value = payload;
+      ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) done(); else msg("Copy was blocked. Click Save file, then drop the file on the CSV tool.");
+    };
+    window.focus();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(payload).then(done, fallback); else fallback();
+  };
+  el("[data-save]").onclick = function () {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    a.download = "amazon-reviews-" + (asin || "page") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
+
+// Adds one grab (a page of reviews from the bookmark) to the store, merging with earlier grabs of the same product.
+function addAmazon(store, data, keyOverride) {
+  if (!data || data.source !== AMZ_SOURCE || !Array.isArray(data.reviews)) throw new Error("That is not review data from the Grab reviews bookmark.");
+  const p = data.product || {};
+  const asin = (p.asin || "").toUpperCase();
+  const key = keyOverride || "amz_" + (asin || "page:" + (p.title || data.page || "unknown"));
+  let t = store.get(key);
+  if (!t) store.set(key, t = { platform: "amazon", complete: true, reviews: new Map(),
+    product: { asin, host: "", title: "", rating: "", ratingCount: "", image: "" } });
+  for (const f of ["host", "title", "rating", "ratingCount", "image"]) if (p[f] !== "" && p[f] != null) t.product[f] = p[f];
+  let added = 0;
+  for (const r of data.reviews) {
+    const id = r.id || [r.author, r.title, r.date].join("|");
+    if (t.reviews.has(id)) continue;
+    t.reviews.set(id, { ...r, id });
+    added++;
+  }
+  return { t, added };
+}
+
+// "Reviewed in Australia on 3 March 2025" -> country + 2025-03-03. Dates that don't parse (other languages) stay as written.
+function amzDate(s) {
+  s = (s || "").trim();
+  const m = s.match(/^Reviewed in (?:the )?(.+?) on (.+)$/i);
+  const raw = m ? m[2] : s, d = new Date(raw);
+  const pad = n => String(n).padStart(2, "0");
+  return { country: m ? m[1] : "", time: raw && !isNaN(d) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : raw };
+}
+
+const amzProductUrl = p => p.asin ? `https://www.${p.host || "amazon.com"}/dp/${p.asin}` : "";
+
+function amzLeanRows(t) {
+  const p = t.product, pid = p.asin, rows = [];
+  rows.push({
+    ID: pid, Type: "product", Product_ID: pid, Parent_ID: "", Depth: 0, Store: p.host, Author: "", Verified: "",
+    Rating: p.rating, Helpful: "", Total_ratings: p.ratingCount, Time: "", Title: p.title, Text: "", Variant: "", Country: "",
+    Media: p.image, Link: amzProductUrl(p),
+  });
+  for (const r of t.reviews.values()) {
+    const d = amzDate(r.date);
+    rows.push({
+      ID: r.id, Type: "review", Product_ID: pid, Parent_ID: pid, Depth: 1, Store: p.host, Author: r.author || "",
+      Verified: r.verified ? "yes" : "", Rating: r.rating ?? "", Helpful: r.helpful ?? "", Total_ratings: "", Time: d.time,
+      Title: r.title || "", Text: r.text || "", Variant: r.variant || "", Country: d.country, Media: (r.images || []).join("\n"), Link: r.link || "",
+    });
+  }
+  return rows;
+}
+
+function amzWideRows(t, repeat) {
+  const p = t.product, rows = [];
+  const productId = { Store: p.host, Product_title: p.title };
+  const productCells = { ...productId, Product_rating: p.rating, Total_ratings: p.ratingCount, Product_image: p.image, Product_url: amzProductUrl(p) };
+  if (!repeat || t.reviews.size === 0)
+    rows.push({ ...productCells, Review_link: amzProductUrl(p), Depth: 0, Review_id: p.asin, Parent_id: "" });
+  for (const r of t.reviews.values()) {
+    const d = amzDate(r.date);
+    rows.push({
+      ...(repeat ? productCells : productId),
+      Review_link: r.link || "", Review_author: r.author || "", Review_time: d.time, Review_rating: r.rating ?? "",
+      Review_title: r.title || "", Review_text: r.text || "", Review_image: (r.images || []).join("\n"),
+      Verified: r.verified ? "yes" : "", Helpful: r.helpful ?? "", Variant: r.variant || "", Country: d.country,
+      Depth: 1, Review_id: r.id, Parent_id: p.asin,
+    });
+  }
+  return rows;
+}
+
+// ---------- TikTok ----------
+
+const TT_SOURCE = "comments-to-csv/tiktok";
+
+// Runs on a TikTok video page from the Grab bookmark. It asks how many comments and whether to include replies,
+// then reads the video's comment feed directly; if TikTok blocks that, it scrolls the comments panel and clicks
+// "View replies", capturing the comment data TikTok itself loads (and, last resort, reading what's on screen).
+// Same rules as amazonGrabber: self-contained, block comments only, explicit semicolons.
+function tiktokGrabber() {
+  var SOURCE = "comments-to-csv/tiktok";
+  if (window.__ctcGrab && document.body.contains(window.__ctcGrab)) { window.__ctcGrab.style.outline = "4px solid #fe2c55"; return; }
+  var vid = (location.pathname.match(/\/(?:video|photo)\/(\d+)/) || [])[1] || "";
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem("ctcGrabTT") || "{}") || {}; } catch (e) { saved = {}; }
+  var box = document.createElement("div");
+  window.__ctcGrab = box;
+  box.style.cssText = "position:fixed;z-index:2147483647;top:16px;right:16px;width:340px;padding:16px;background:#fff;color:#111;border:2px solid #fe2c55;border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;text-align:left";
+  var b = "font:600 14px system-ui,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111;cursor:pointer;";
+  var hot = "background:#fe2c55;border-color:#fe2c55;color:#fff;";
+  box.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:8px">Grab comments</div>' +
+    '<div data-form><div style="font-weight:600;margin-bottom:6px">How many comments?</div>' +
+    '<div style="display:flex;align-items:center;gap:10px"><input data-max type="number" min="1" step="50" placeholder="All" value="' + (saved.max === 0 ? "" : (saved.max || 500)) + '" style="width:90px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;font:inherit"><span style="color:#555">leave blank for all</span></div>' +
+    '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-weight:600;cursor:pointer"><input data-replies type="checkbox"' + (saved.replies === false ? "" : " checked") + ' style="margin:0">Include replies</label>' +
+    '<div style="font-size:12px;color:#666;margin-top:8px">The number counts top-level comments; their replies come along too.</div></div>' +
+    '<div data-msg style="margin-top:10px"></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button data-start style="' + b + hot + '">Start</button>' +
+    '<button data-copy style="' + b + hot + '">Copy comments</button>' +
+    '<button data-save style="' + b + '">Save file</button><button data-stop style="' + b + '">Stop</button><button data-close style="' + b + '">Close</button></div>';
+  document.body.appendChild(box);
+  var el = function (s) { return box.querySelector(s); };
+  var msg = function (t) { el("[data-msg]").textContent = t; };
+  var show = function (s, on) { el(s).style.display = on ? "" : "none"; };
+  show("[data-copy]", false); show("[data-save]", false); show("[data-stop]", false);
+  var stopped = false, payload = "", summary = "";
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var val = function (x) { return x === undefined || x === null ? "" : x; };
+  var txt = function (e) { return e ? (e.innerText || e.textContent || "").trim() : ""; };
+  var cnt = function (s) {
+    var m = String(s || "").replace(/,/g, "").match(/([\d.]+)\s*([KMB])?/i);
+    if (!m) return "";
+    return Math.round(parseFloat(m[1]) * ({ K: 1e3, M: 1e6, B: 1e9 }[(m[2] || "").toUpperCase()] || 1));
+  };
+
+  /* Comments by id, from TikTok's own feed responses (ours or the page's) or, last resort, from the screen. */
+  var byId = {}, order = [];
+  var put = function (c, forcedParent) {
+    if (!c || !c.cid || byId[c.cid]) return;
+    var u = c.user || {};
+    var parent = forcedParent || (c.reply_id && c.reply_id !== "0" ? String(c.reply_id) : "");
+    byId[c.cid] = {
+      id: String(c.cid), parentId: parent, author: u.unique_id || u.uniqueId || "", name: u.nickname || "",
+      text: c.text || "", likes: val(c.digg_count), replyCount: parent ? "" : val(c.reply_comment_total),
+      time: c.create_time ? new Date(c.create_time * 1000).toISOString() : ""
+    };
+    order.push(String(c.cid));
+    if (Array.isArray(c.reply_comment)) c.reply_comment.forEach(function (r) { put(r, String(c.cid)); });
+  };
+  var take = function (url, j) {
+    if (!j || !Array.isArray(j.comments)) return;
+    var m = String(url).match(/[?&]comment_id=(\d+)/);
+    j.comments.forEach(function (c) { put(c, /\/comment\/list\/reply/.test(url) && m ? m[1] : ""); });
+  };
+  var tops = function () { return order.filter(function (k) { return !byId[k].parentId; }); };
+  var repliesOf = function (id) { return order.filter(function (k) { return byId[k].parentId === id; }).length; };
+
+  /* Listen in on the comment data TikTok's own page loads, so scrolling still captures full details. */
+  var origFetch = window.fetch, origOpen = XMLHttpRequest.prototype.open, origSend = XMLHttpRequest.prototype.send;
+  var isFeed = function (u) { return /\/api\/comment\/list\//.test(String(u)); };
+  window.fetch = function () {
+    var a = arguments, u = a[0] && a[0].url ? a[0].url : String(a[0]);
+    return origFetch.apply(this, a).then(function (res) {
+      if (isFeed(u)) { try { res.clone().json().then(function (j) { take(u, j); }, function () {}); } catch (e) {} }
+      return res;
+    });
+  };
+  XMLHttpRequest.prototype.open = function (m, u) { this.__ctcUrl = u; return origOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function () {
+    var x = this;
+    if (isFeed(x.__ctcUrl)) x.addEventListener("load", function () { try { take(x.__ctcUrl, JSON.parse(x.responseText)); } catch (e) {} });
+    return origSend.apply(this, arguments);
+  };
+  var unhook = function () { window.fetch = origFetch; XMLHttpRequest.prototype.open = origOpen; XMLHttpRequest.prototype.send = origSend; };
+  el("[data-stop]").onclick = function () { stopped = true; msg("Stopping..."); };
+  el("[data-close]").onclick = function () { stopped = true; unhook(); box.remove(); window.__ctcGrab = null; };
+
+  var videoInfo = function () {
+    var v = { id: vid, url: location.origin + location.pathname, author: "", authorName: "", caption: "", likes: "", commentCount: "", shares: "", saves: "", views: "", publishedAt: "", cover: "" };
+    try {
+      var s = document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__");
+      var j = s ? JSON.parse(s.textContent) : null;
+      var d = j && j.__DEFAULT_SCOPE__ && j.__DEFAULT_SCOPE__["webapp.video-detail"];
+      var it = d && d.itemInfo && d.itemInfo.itemStruct;
+      if (it && (!vid || String(it.id) === vid)) {
+        var st = it.stats || {}, au = it.author || {};
+        v.author = au.uniqueId || ""; v.authorName = au.nickname || ""; v.caption = it.desc || "";
+        v.likes = val(st.diggCount); v.commentCount = val(st.commentCount); v.shares = val(st.shareCount); v.saves = val(st.collectCount); v.views = val(st.playCount);
+        v.publishedAt = it.createTime ? new Date(it.createTime * 1000).toISOString() : "";
+        v.cover = (it.video && (it.video.cover || it.video.originCover)) || "";
+      }
+    } catch (e) {}
+    var q = function (s) { return document.querySelector(s); };
+    if (!v.author) v.author = decodeURIComponent((location.pathname.match(/\/@([^\/]+)/) || [])[1] || "");
+    if (!v.caption) v.caption = txt(q('[data-e2e="browse-video-desc"], [data-e2e="video-desc"]'));
+    if (v.likes === "") v.likes = cnt(txt(q('[data-e2e="browse-like-count"], [data-e2e="like-count"]')));
+    if (v.commentCount === "") v.commentCount = cnt(txt(q('[data-e2e="browse-comment-count"], [data-e2e="comment-count"]')));
+    if (v.shares === "") v.shares = cnt(txt(q('[data-e2e="share-count"]')));
+    v.aliases = [vid, (location.hash.match(/ctc=(\d+)/) || [])[1]].filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    return v;
+  };
+
+  /* Plan A: ask TikTok's comment feed directly (fast, complete). Returns false if TikTok won't answer. */
+  var api = async function (path, params) {
+    var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    var url = location.origin + path + "?aid=1988&" + qs;
+    try {
+      var res = await origFetch.call(window, url, { credentials: "include" });
+      var t = await res.text();
+      if (!res.ok || !t) return null;
+      var j = JSON.parse(t);
+      if (j && j.comments === null) j.comments = [];
+      return j && Array.isArray(j.comments) ? { url: url, j: j } : null;
+    } catch (e) { return null; }
+  };
+  var viaFeed = async function (max, replies, total) {
+    var res = await api("/api/comment/list/", { aweme_id: vid, count: 50, cursor: 0 });
+    if (!res || (!res.j.comments.length && total)) return false;
+    while (res) {
+      take(res.url, res.j);
+      msg("Comments: " + tops().length + (max ? " of " + max : total ? " of ~" + total : "") + "...");
+      if (stopped || (max && tops().length >= max) || !res.j.has_more) break;
+      await sleep(350 + Math.random() * 400);
+      res = await api("/api/comment/list/", { aweme_id: vid, count: 50, cursor: res.j.cursor });
+    }
+    if (replies) {
+      var wanted = tops().slice(0, max || undefined).filter(function (k) { return Number(byId[k].replyCount) > repliesOf(k); });
+      for (var i = 0; i < wanted.length && !stopped; i++) {
+        var cursor = 0, more = true;
+        while (more && !stopped) {
+          msg("Replies: comment " + (i + 1) + " of " + wanted.length + "...");
+          var r = await api("/api/comment/list/reply/", { item_id: vid, comment_id: wanted[i], count: 50, cursor: cursor });
+          if (!r) break;
+          take(r.url, r.j);
+          more = !!r.j.has_more; cursor = r.j.cursor;
+          await sleep(250 + Math.random() * 300);
+        }
+      }
+    }
+    return true;
+  };
+
+  /* Plan B: scroll the comments panel and expand replies, letting TikTok load (and us capture) the data. */
+  var L1 = '[data-e2e="comment-level-1"]', L2 = '[data-e2e="comment-level-2"]';
+  var onScreen = function () { return document.querySelectorAll(L1).length; };
+  var visible = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  var waitFor = async function (test, ms) { for (var t = 0; t < ms && !stopped; t += 300) { if (test()) return true; await sleep(300); } return test(); };
+  var scroller = function () {
+    var e = document.querySelector(L1);
+    while (e && e !== document.body) {
+      var oy = getComputedStyle(e).overflowY;
+      if (e.scrollHeight > e.clientHeight + 20 && (oy === "auto" || oy === "scroll")) return e;
+      e = e.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+  var viaScroll = async function (max, replies) {
+    if (!onScreen()) {
+      var btn = document.querySelector('[data-e2e="comment-icon"], [data-e2e="browse-comment-icon"]');
+      if (btn) (btn.closest("button") || btn).click();
+      await waitFor(function () { return onScreen() > 0; }, 8000);
+    }
+    var idle = 0;
+    while (!stopped && idle < 4) {
+      var have = Math.max(tops().length, onScreen());
+      msg("Scrolling comments: " + have + (max ? " of " + max : "") + "...");
+      if (max && have >= max) break;
+      var sc = scroller();
+      sc.scrollTop = sc.scrollHeight;
+      if (sc === document.scrollingElement) window.scrollTo(0, document.body.scrollHeight);
+      var grew = await waitFor(function () { return Math.max(tops().length, onScreen()) > have; }, 5000);
+      idle = grew ? 0 : idle + 1;
+    }
+    if (replies) {
+      for (var clicks = 0; clicks < 3000 && !stopped; clicks++) {
+        var btns = Array.prototype.filter.call(document.querySelectorAll('[data-e2e^="view-more"]'), function (x) {
+          return !x.hasAttribute("data-ctc-done") && visible(x) && !/hide/i.test(txt(x));
+        });
+        if (!btns.length) break;
+        var x = btns[0], before = order.length + document.querySelectorAll(L2).length;
+        x.scrollIntoView({ block: "center" });
+        x.click();
+        msg("Opening replies: " + document.querySelectorAll(L2).length + " so far...");
+        var got = await waitFor(function () { return order.length + document.querySelectorAll(L2).length > before; }, 4000);
+        if (!got || !x.isConnected) x.setAttribute("data-ctc-done", "1");
+        await sleep(250 + Math.random() * 300);
+      }
+    }
+    fromScreen();
+  };
+  /* Last resort: read comments off the screen that never came through as data. */
+  var fromScreen = function () {
+    var seen = {};
+    order.forEach(function (k) { seen[(byId[k].author || byId[k].name) + "|" + byId[k].text] = 1; seen[byId[k].name + "|" + byId[k].text] = 1; });
+    var lastTop = "", screenTops = [];
+    document.querySelectorAll(L1 + ", " + L2).forEach(function (t) {
+      var lvl = t.getAttribute("data-e2e").slice(-1), box2 = t;
+      while (box2.parentElement && !box2.querySelector('[data-e2e="comment-username-' + lvl + '"]')) box2 = box2.parentElement;
+      var user = box2.querySelector('[data-e2e="comment-username-' + lvl + '"]');
+      var link = user && (user.closest("a") || user.querySelector("a"));
+      var handle = link ? decodeURIComponent(((link.getAttribute("href") || "").match(/\/@([^\/?]+)/) || [])[1] || "") : "";
+      var name = txt(user), text = txt(t);
+      var likeEl = box2.querySelector('[data-e2e="comment-like-count"]');
+      var key = (handle || name) + "|" + text;
+      var id = "s" + Array.prototype.reduce.call(key, function (h, ch) { return (h * 31 + ch.charCodeAt(0)) >>> 0; }, 7).toString(36);
+      if (lvl === "1") lastTop = seen[key] ? (order.filter(function (k) { return (byId[k].author || byId[k].name) + "|" + byId[k].text === key || byId[k].name + "|" + byId[k].text === key; })[0] || id) : id;
+      if (seen[key] || byId[id]) return;
+      seen[key] = 1;
+      byId[id] = { id: id, parentId: lvl === "2" ? lastTop : "", author: handle, name: name, text: text, likes: likeEl ? cnt(txt(likeEl)) : "", replyCount: "", time: "", fromScreen: true };
+      order.push(id);
+      if (lvl === "1") {
+        var item = box2.closest('[class*="CommentItem"], [class*="CommentObject"]') || box2.parentElement;
+        screenTops.push({ id: id, texts: Array.prototype.map.call(item.querySelectorAll(L2), function (r) { return txt(r); }) });
+      }
+    });
+    /* Replies that came through as data but whose comment was only read off the screen: pair them up by their text. */
+    order.forEach(function (k) {
+      var c = byId[k];
+      if (!c.parentId || byId[c.parentId]) return;
+      var home = screenTops.filter(function (s2) { return s2.texts.indexOf(c.text) !== -1; })[0];
+      if (home) c.parentId = home.id;
+    });
+  };
+
+  var finish = function (v, method) {
+    unhook();
+    show("[data-stop]", false);
+    var max = v.max, keep = tops().slice(0, max || undefined), keepSet = {};
+    keep.forEach(function (k) { keepSet[k] = 1; });
+    var list = [];
+    keep.forEach(function (k) {
+      list.push(byId[k]);
+      order.filter(function (r) { return byId[r].parentId === k; })
+        .sort(function (a, c) { return (byId[a].time || "").localeCompare(byId[c].time || ""); })
+        .forEach(function (r) { list.push(byId[r]); });
+    });
+    order.forEach(function (r) { var c = byId[r]; if (c.parentId && !keepSet[c.parentId] && byId[c.parentId] === undefined) list.push(c); });
+    if (!list.length) { msg("No comments found. Make sure you're logged in to TikTok and the comments are showing, then click the bookmark again."); return; }
+    delete v.max;
+    var nTop = list.filter(function (c) { return !c.parentId; }).length, nRep = list.length - nTop;
+    var screen = list.filter(function (c) { return c.fromScreen; }).length;
+    payload = JSON.stringify({ source: SOURCE, version: 1, grabbedAt: new Date().toISOString(), page: location.href, method: method, video: v, comments: list });
+    summary = nTop + " comment" + (nTop === 1 ? "" : "s") + (nRep ? " + " + nRep + " repl" + (nRep === 1 ? "y" : "ies") : "");
+    msg((stopped ? "Stopped early. " : "") + "Collected " + summary + (method === "feed" ? "." : " by scrolling" + (screen ? " (" + screen + " read off the screen, without dates)" : "") + ".") + " Click Copy comments, then paste into the CSV tool.");
+    show("[data-copy]", true); show("[data-save]", true);
+  };
+
+  el("[data-start]").onclick = async function () {
+    if (!vid) { msg("Open a TikTok video first (its address has /video/ in it), then click the bookmark."); return; }
+    var max = parseInt(el("[data-max]").value, 10); max = max > 0 ? max : 0;
+    var replies = el("[data-replies]").checked;
+    try { localStorage.setItem("ctcGrabTT", JSON.stringify({ max: max, replies: replies })); } catch (e) {}
+    show("[data-form]", false); show("[data-start]", false); show("[data-stop]", true);
+    var v = videoInfo();
+    msg("Reading the comment feed...");
+    var ok = await viaFeed(max, replies, Number(v.commentCount) || 0);
+    if (!ok && !stopped) { msg("TikTok blocked the direct feed, so scrolling the comments instead..."); await viaScroll(max, replies); }
+    v.max = max;
+    finish(v, ok ? "feed" : "scroll");
+  };
+  el("[data-copy]").onclick = function () {
+    var done = function () { msg("Copied " + summary + ". Now paste into the CSV tool (Ctrl+V, or Cmd+V on Mac)."); };
+    var fallback = function () {
+      var ta = document.createElement("textarea"); ta.value = payload;
+      ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) done(); else msg("Copy was blocked. Click Save file, then drop the file on the CSV tool.");
+    };
+    window.focus();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(payload).then(done, fallback); else fallback();
+  };
+  el("[data-save]").onclick = function () {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    a.download = "tiktok-comments-" + (vid || "video") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
+// The one Grab bookmark: runs the Amazon, TikTok or Trustpilot grabber depending on the site it's clicked on.
+const grabBookmarklet = () => "javascript:" + encodeURIComponent(
+  "(function(){var h=location.hostname;" +
+  "if(/(^|\\.)tiktok\\.com$/.test(h))(" + tiktokGrabber.toString() + ")();" +
+  "else if(/(^|\\.)trustpilot\\.com$/.test(h))(" + trustpilotGrabber.toString() + ")();" +
+  "else if(/(^|\\.)amazon\\./.test(h))(" + amazonGrabber.toString() + ")();" +
+  "else alert(\"Grab works on Amazon review pages, TikTok videos and Trustpilot company pages.\");})()");
+
+// A TikTok video link -> { user, id }, or null.
+function tiktokLink(token) {
+  const m = token.match(/tiktok\.com\/(?:@([\w.-]*)\/(?:video|photo)\/|v\/|embed\/(?:v2\/)?)(\d{15,21})/i);
+  return m ? { user: m[1] || "", id: m[2] } : null;
+}
+
+// Adds one grab (a video's comments from the bookmark) to the store, merging with earlier grabs of the same video.
+function addTikTok(store, data, keyOverride) {
+  if (!data || data.source !== TT_SOURCE || !Array.isArray(data.comments)) throw new Error("That is not comment data from the Grab bookmark.");
+  const v = data.video || {};
+  const key = keyOverride || "tt_" + (v.id || v.url || "unknown");
+  let t = store.get(key);
+  if (!t) store.set(key, t = { platform: "tiktok", complete: true, comments: new Map(), video: { id: v.id || "", url: "", title: "" } });
+  for (const f of ["url", "author", "authorName", "caption", "likes", "commentCount", "shares", "saves", "views", "publishedAt", "cover"])
+    if (v[f] !== "" && v[f] != null) t.video[f] = v[f];
+  t.video.title = (t.video.caption || "").split("\n")[0].trim() || (t.video.author ? `@${t.video.author} video` : "TikTok video");
+  let added = 0;
+  for (const c of data.comments) {
+    if (!c.id || t.comments.has(c.id)) continue;
+    t.comments.set(c.id, c);
+    added++;
+  }
+  return { t, added };
+}
+
+const ttVideoUrl = v => v.url || (v.id ? `https://www.tiktok.com/@${v.author || ""}/video/${v.id}` : "");
+
+function ttTree(t) {
+  const top = [], replies = new Map();
+  for (const c of t.comments.values()) {
+    if (!c.parentId) { top.push(c); continue; }
+    if (!replies.has(c.parentId)) replies.set(c.parentId, []);
+    replies.get(c.parentId).push(c);
+  }
+  return { top, replies };
+}
+
+function ttLeanRows(t) {
+  const v = t.video, rows = [], { top, replies } = ttTree(t), url = ttVideoUrl(v);
+  rows.push({
+    ID: v.id, Type: "video", Video_ID: v.id, Parent_ID: "", Depth: 0, Creator: v.author || "", Author: v.author || "",
+    Author_name: v.authorName || "", Is_Creator: "yes", Likes: v.likes ?? "", Replies: v.commentCount ?? "", Shares: v.shares ?? "",
+    Views: v.views ?? "", Time: ytWhen(v.publishedAt), Text: v.caption || "", Media: v.cover || "", Link: url,
+  });
+  const row = (c, depth, n) => ({
+    ID: c.id, Type: depth === 1 ? "comment" : "reply", Video_ID: v.id, Parent_ID: c.parentId || v.id, Depth: depth,
+    Creator: v.author || "", Author: c.author || "", Author_name: c.name || "",
+    Is_Creator: c.author && c.author === v.author ? "yes" : "", Likes: c.likes ?? "", Replies: n, Shares: "", Views: "",
+    Time: ytWhen(c.time), Text: c.text || "", Media: ytImages(c.text), Link: url,
+  });
+  for (const c of top) {
+    const kids = replies.get(c.id) || [];
+    rows.push(row(c, 1, c.replyCount === "" || c.replyCount == null ? kids.length : c.replyCount));
+    for (const r of kids) rows.push(row(r, 2, ""));
+  }
+  return rows;
+}
+
+function ttWideRows(t, repeat) {
+  const v = t.video, rows = [], { top, replies } = ttTree(t), url = ttVideoUrl(v);
+  const videoId = { Creator: v.author || "", Video_caption: v.caption || "" };
+  const videoCells = {
+    ...videoId, Video_likes: v.likes ?? "", Video_views: v.views ?? "", Video_shares: v.shares ?? "",
+    Number_of_comments: v.commentCount ?? "", Video_cover: v.cover || "", Video_url: url, Video_time: ytWhen(v.publishedAt),
+  };
+  const mainCells = c => ({ Main_comment_author: c.author || c.name || "", Main_comment_post_time: ytWhen(c.time), Main_comment_likes: c.likes ?? "", Main_comment_text: c.text || "" });
+  const replyCells = c => ({ Reply_user: c.author || c.name || "", Reply_text: c.text || "", Reply_likes: c.likes ?? "", Reply_time: ytWhen(c.time) });
+  if (!repeat || top.length === 0) rows.push({ ...videoCells, Depth: 0, Comment_id: v.id, Parent_id: "" });
+  for (const c of top) {
+    rows.push({ ...(repeat ? videoCells : videoId), ...mainCells(c), Depth: 1, Comment_id: c.id, Parent_id: v.id });
+    for (const r of replies.get(c.id) || [])
+      rows.push({ ...(repeat ? { ...videoCells, ...mainCells(c) } : videoId), ...replyCells(r), Depth: 2, Comment_id: r.id, Parent_id: c.id });
+  }
+  return rows;
+}
+
+// ---------- Trustpilot ----------
+
+const TP_SOURCE = "comments-to-csv/trustpilot";
+
+// Runs on a Trustpilot company page (/review/<domain>) from the Grab bookmark. It asks which star levels and how many
+// of each, then fetches the review pages in the background (?page=N&stars=S, keeping any other filter you set on the
+// page) and reads the review data embedded in each page, falling back to the review cards if that data is missing.
+// Same rules as the other grabbers: self-contained, block comments only, explicit semicolons.
+function trustpilotGrabber() {
+  var SOURCE = "comments-to-csv/trustpilot";
+  if (window.__ctcGrab && document.body.contains(window.__ctcGrab)) { window.__ctcGrab.style.outline = "4px solid #00b67a"; return; }
+  var company = (location.pathname.match(/\/review\/([^\/?#]+)/) || [])[1] || "";
+  company = decodeURIComponent(company).toLowerCase();
+  var LISTS = [[5, "5★"], [4, "4★"], [3, "3★"], [2, "2★"], [1, "1★"]];
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem("ctcGrabTP") || "{}") || {}; } catch (e) { saved = {}; }
+  var savedStars = (saved.stars && saved.stars.length) ? saved.stars : [5, 4, 3, 2, 1];
+  var box = document.createElement("div");
+  window.__ctcGrab = box;
+  box.style.cssText = "position:fixed;z-index:2147483647;top:16px;right:16px;width:340px;padding:16px;background:#fff;color:#111;border:2px solid #00b67a;border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;text-align:left";
+  var b = "font:600 14px system-ui,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#111;cursor:pointer;";
+  var hot = "background:#00b67a;border-color:#00b67a;color:#04281b;";
+  var chip = "display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #ccc;border-radius:999px;cursor:pointer;font-weight:600;user-select:none";
+  var chips = '<label style="' + chip + '"><input type="checkbox" data-all style="margin:0">All</label>' + LISTS.map(function (l) {
+    return '<label style="' + chip + '"><input type="checkbox" data-star value="' + l[0] + '"' + (savedStars.indexOf(l[0]) !== -1 ? " checked" : "") + ' style="margin:0">' + l[1] + "</label>";
+  }).join("");
+  box.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:8px">Grab reviews</div>' +
+    '<div data-form><div style="font-weight:600;margin-bottom:6px">Which reviews?</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + chips + "</div>" +
+    '<div style="font-weight:600;margin:12px 0 6px">How many per star?</div>' +
+    '<div style="display:flex;align-items:center;gap:10px"><input data-per type="number" min="1" step="20" placeholder="All" value="' + (saved.per === 0 ? "" : (saved.per || 100)) + '" style="width:90px;padding:6px 8px;border:1px solid #ccc;border-radius:8px;font:inherit">' +
+    '<span data-total style="color:#555"></span></div>' +
+    '<div style="font-size:12px;color:#666;margin-top:8px">Each ticked star is grabbed in turn (5★ first). Leave blank for all. Any language or sort filter set on this page is kept.</div></div>' +
+    '<div data-msg style="margin-top:10px"></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button data-start style="' + b + hot + '">Start</button>' +
+    '<button data-copy style="' + b + hot + '">Copy reviews</button>' +
+    '<button data-save style="' + b + '">Save file</button><button data-stop style="' + b + '">Stop</button><button data-close style="' + b + '">Close</button></div>';
+  document.body.appendChild(box);
+  var el = function (s) { return box.querySelector(s); };
+  var msg = function (t) { el("[data-msg]").textContent = t; };
+  var show = function (s, on) { el(s).style.display = on ? "" : "none"; };
+  show("[data-copy]", false); show("[data-save]", false); show("[data-stop]", false);
+  var stopped = false, payload = "", total = 0, report = "";
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var val = function (x) { return x === undefined || x === null ? "" : x; };
+  var txt = function (e) { return e ? (e.innerText || e.textContent || "").trim() : ""; };
+  var starBoxes = function () { return Array.prototype.slice.call(box.querySelectorAll("[data-star]")); };
+  var picked = function () { return starBoxes().filter(function (i) { return i.checked; }).map(function (i) { return Number(i.value); }); };
+  var perValue = function () { var n = parseInt(el("[data-per]").value, 10); return n > 0 ? n : 0; };
+  var updateTotal = function () {
+    var n = picked().length, per = perValue();
+    el("[data-all]").checked = n === LISTS.length;
+    el("[data-total]").textContent = !n ? "Pick at least one star" : per ? "Up to " + (n * per).toLocaleString() + " reviews" : "All reviews for " + (n === LISTS.length ? "every star" : n === 1 ? "that star" : "those stars");
+  };
+  box.querySelector("[data-form]").addEventListener("input", function (e) {
+    if (e.target.hasAttribute("data-all")) { var on = e.target.checked; starBoxes().forEach(function (i) { i.checked = on; }); }
+    updateTotal();
+  });
+  updateTotal();
+  el("[data-stop]").onclick = function () { stopped = true; msg("Stopping..."); };
+  el("[data-close]").onclick = function () { stopped = true; box.remove(); window.__ctcGrab = null; };
+
+  /* The page's embedded data (Next.js), from this page or a fetched one. */
+  var nextData = function (doc) {
+    var s = doc.getElementById("__NEXT_DATA__");
+    if (!s) return null;
+    try { return JSON.parse(s.textContent).props.pageProps; } catch (e) { return null; }
+  };
+  var fromData = function (r) {
+    var c = r.consumer || {}, d = r.dates || {}, rep = r.reply || null, ver = (r.labels && r.labels.verification) || {};
+    return {
+      id: String(r.id), author: c.displayName || "", country: c.countryCode || "", authorReviews: val(c.numberOfReviews),
+      rating: val(r.rating), title: r.title || "", text: r.text || "", likes: val(r.likes), language: r.language || "",
+      published: d.publishedDate || "", experienced: d.experiencedDate || "", verified: !!ver.isVerified,
+      reply: rep && rep.message ? { text: rep.message, time: rep.publishedDate || "" } : null,
+      link: location.origin + "/reviews/" + r.id
+    };
+  };
+  /* Text of an element in a fetched (not displayed) page: line breaks come from <br> and block ends, not layout. */
+  var plain = function (e) {
+    if (!e) return "";
+    var c = e.cloneNode(true);
+    c.querySelectorAll("br").forEach(function (x) { x.replaceWith("\n"); });
+    c.querySelectorAll("p, div").forEach(function (x) { x.append("\n"); });
+    return c.textContent.replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  };
+  /* Fallback: the review cards on a page. */
+  var fromCards = function (doc) {
+    return Array.prototype.map.call(doc.querySelectorAll("article[data-service-review-card-paper], article"), function (a) {
+      var q = function (s) { return a.querySelector(s); };
+      var rate = q("[data-service-review-rating]");
+      var img = rate && rate.querySelector("img");
+      var alt = ((img && img.alt) || "").match(/(\d)/);
+      var rating = Number(rate && rate.getAttribute("data-service-review-rating")) || (alt ? Number(alt[1]) : "");
+      var link = q('a[href*="/reviews/"]');
+      var id = link ? ((link.getAttribute("href") || "").match(/\/reviews\/([0-9a-f]+)/i) || [])[1] || "" : "";
+      var time = q("time[datetime]");
+      var replyText = q("[data-service-review-business-reply-text-typography]");
+      var replyTime = replyText && a.querySelectorAll("time[datetime]")[1];
+      var title = plain(q("[data-service-review-title-typography]")), text = plain(q("[data-service-review-text-typography]"));
+      if (!title && !text) return null;
+      return {
+        id: id || "card:" + Array.prototype.reduce.call(title + text, function (h, ch) { return (h * 31 + ch.charCodeAt(0)) >>> 0; }, 7).toString(36),
+        author: txt(q("[data-consumer-name-typography]")), country: txt(q("[data-consumer-country-typography]")), authorReviews: "",
+        rating: rating, title: title, text: text, likes: "", language: "",
+        published: time ? time.getAttribute("datetime") : "", experienced: txt(q("[data-service-review-date-of-experience-typography]")).replace(/^Date of experience:\s*/i, ""),
+        verified: /verified/i.test(txt(q("[data-review-label-tooltip-trigger], [data-service-review-label]"))),
+        reply: replyText ? { text: plain(replyText), time: replyTime ? replyTime.getAttribute("datetime") : "" } : null,
+        link: id ? location.origin + "/reviews/" + id : ""
+      };
+    }).filter(Boolean);
+  };
+  var companyInfo = function () {
+    var pp = nextData(document) || {}, bu = pp.businessUnit || {};
+    return {
+      id: company, host: location.hostname.replace(/^www\./, ""), name: bu.displayName || txt(document.querySelector("h1 [class*='title'], h1")).split("\n")[0] || company,
+      trustScore: val(bu.trustScore), stars: val(bu.stars), reviewCount: val(bu.numberOfReviews), website: bu.websiteUrl || "",
+      url: location.origin + "/review/" + company,
+      aliases: [company, (location.hash.match(/ctc=([^&]+)/) || [])[1]].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).map(function (x) { return decodeURIComponent(x).toLowerCase(); })
+    };
+  };
+  /* One page of one star list. Returns { reviews, pages, blocked } or null if the request failed. */
+  var page = async function (stars, n) {
+    var u = new URL(location.href);
+    u.hash = ""; u.searchParams.delete("page"); u.searchParams.delete("stars");
+    u.searchParams.set("stars", String(stars));
+    if (n > 1) u.searchParams.set("page", String(n));
+    try {
+      var res = await fetch(u.href, { credentials: "include" });
+      if (res.status === 403 || res.status === 429) return { reviews: [], pages: 0, blocked: "Trustpilot is limiting requests" };
+      if (!/\/review\//.test(res.url)) return { reviews: [], pages: 0, blocked: "Trustpilot wants you to log in for more" };
+      if (!res.ok) return { reviews: [], pages: 0 };
+      var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      var pp = nextData(doc);
+      if (pp && Array.isArray(pp.reviews)) {
+        var pg = (pp.filters && pp.filters.pagination) || {};
+        return { reviews: pp.reviews.map(fromData), pages: Number(pg.totalPages) || 0 };
+      }
+      return { reviews: fromCards(doc), pages: 0, cards: true };
+    } catch (e) { return null; }
+  };
+  var harvest = async function (stars, label, per) {
+    var got = [], seen = {}, note = "";
+    for (var n = 1; n <= 1000 && !stopped; n++) {
+      msg(label + ": page " + n + ", " + got.length + (per ? " of " + per : "") + " reviews...");
+      var r = await page(stars, n);
+      if (!r) { note = "a page failed to load"; break; }
+      if (r.blocked) { note = r.blocked; break; }
+      var fresh = r.reviews.filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
+      fresh.forEach(function (x) { if (!x.rating) x.rating = stars; });
+      got = got.concat(fresh);
+      if (!fresh.length || (per && got.length >= per) || (r.pages && n >= r.pages)) break;
+      await sleep(500 + Math.random() * 600);
+    }
+    return { reviews: per ? got.slice(0, per) : got, note: note };
+  };
+  var finish = function (reviews, info, lines) {
+    show("[data-stop]", false);
+    if (!reviews.length) { msg("No reviews found. " + (lines.length ? "(" + lines.join(" · ") + ") " : "") + "Open the company's Trustpilot page (trustpilot.com/review/...) and try again."); return; }
+    total = reviews.length;
+    report = lines.join(" · ");
+    payload = JSON.stringify({ source: SOURCE, version: 1, grabbedAt: new Date().toISOString(), page: location.href, company: info, reviews: reviews });
+    msg((stopped ? "Stopped early. " : "") + "Collected " + total + " review" + (total === 1 ? "" : "s") + " (" + report + "). Click Copy reviews, then paste into the CSV tool.");
+    show("[data-copy]", true); show("[data-save]", true);
+  };
+  el("[data-start]").onclick = async function () {
+    if (!company) { msg("Open a company's Trustpilot page (its address has /review/ in it), then click the bookmark."); return; }
+    var stars = picked(), per = perValue();
+    if (!stars.length) { msg("Tick at least one star level."); return; }
+    try { localStorage.setItem("ctcGrabTP", JSON.stringify({ stars: stars, per: per })); } catch (e) {}
+    show("[data-form]", false); show("[data-start]", false); show("[data-stop]", true);
+    var info = companyInfo(), all = [], seen = {}, lines = [];
+    for (var i = 0; i < stars.length && !stopped; i++) {
+      var label = LISTS.filter(function (l) { return l[0] === stars[i]; })[0][1];
+      var h = await harvest(stars[i], label, per);
+      h.reviews.forEach(function (r) { if (!seen[r.id]) { seen[r.id] = 1; all.push(r); } });
+      lines.push(label + " " + h.reviews.length + (h.note ? " (" + h.note + ")" : ""));
+      if (/limiting/.test(h.note)) break;
+    }
+    finish(all, info, lines);
+  };
+  el("[data-copy]").onclick = function () {
+    var done = function () { msg("Copied " + total + " review" + (total === 1 ? "" : "s") + " (" + report + "). Now paste into the CSV tool (Ctrl+V, or Cmd+V on Mac)."); };
+    var fallback = function () {
+      var ta = document.createElement("textarea"); ta.value = payload;
+      ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) done(); else msg("Copy was blocked. Click Save file, then drop the file on the CSV tool.");
+    };
+    window.focus();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(payload).then(done, fallback); else fallback();
+  };
+  el("[data-save]").onclick = function () {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    a.download = "trustpilot-reviews-" + (company || "page") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
+// A Trustpilot company link -> { host, id } (id is the company's domain, as Trustpilot uses it), or null.
+function trustpilotLink(token) {
+  const m = token.match(/(?:\/\/|^)((?:[a-z]{2}|www)\.)?trustpilot\.com\/review\/([^\s\/?#]+)/i);
+  return m ? { host: ((m[1] || "www.") + "trustpilot.com").toLowerCase(), id: decodeURIComponent(m[2]).toLowerCase() } : null;
+}
+
+// Adds one grab to the store, merging with earlier grabs of the same company.
+function addTrustpilot(store, data, keyOverride) {
+  if (!data || data.source !== TP_SOURCE || !Array.isArray(data.reviews)) throw new Error("That is not review data from the Grab bookmark.");
+  const c = data.company || {};
+  const key = keyOverride || "tp_" + (c.id || "unknown");
+  let t = store.get(key);
+  if (!t) store.set(key, t = { platform: "trustpilot", complete: true, reviews: new Map(), company: { id: c.id || "", name: "", url: "" } });
+  for (const f of ["host", "name", "trustScore", "stars", "reviewCount", "website", "url"]) if (c[f] !== "" && c[f] != null) t.company[f] = c[f];
+  t.company.title = t.company.name || t.company.id;
+  let added = 0;
+  for (const r of data.reviews) {
+    if (!r.id || t.reviews.has(r.id)) continue;
+    t.reviews.set(r.id, r);
+    added++;
+  }
+  return { t, added };
+}
+
+// Trustpilot dates are ISO timestamps; date of experience is a date (or text when read off a card).
+const tpWhen = s => /^\d{4}-\d{2}-\d{2}T/.test(s || "") ? ytWhen(s) : (s || "");
+const tpDay = s => /^\d{4}-\d{2}-\d{2}/.test(s || "") ? s.slice(0, 10) : (s || "");
+
+function tpLeanRows(t) {
+  const c = t.company, rows = [];
+  rows.push({
+    ID: c.id, Type: "company", Company_ID: c.id, Parent_ID: "", Depth: 0, Company: c.name || c.id, Author: "", Verified: "",
+    Rating: c.trustScore ?? "", Likes: "", Total_reviews: c.reviewCount ?? "", Time: "", Experience_date: "", Title: c.name || "",
+    Text: "", Country: "", Language: "", Link: c.url || "",
+  });
+  for (const r of t.reviews.values()) {
+    rows.push({
+      ID: r.id, Type: "review", Company_ID: c.id, Parent_ID: c.id, Depth: 1, Company: c.name || c.id, Author: r.author || "",
+      Verified: r.verified ? "yes" : "", Rating: r.rating ?? "", Likes: r.likes ?? "", Total_reviews: "", Time: tpWhen(r.published),
+      Experience_date: tpDay(r.experienced), Title: r.title || "", Text: r.text || "", Country: r.country || "", Language: r.language || "", Link: r.link || "",
+    });
+    if (r.reply) rows.push({
+      ID: r.id + "-reply", Type: "reply", Company_ID: c.id, Parent_ID: r.id, Depth: 2, Company: c.name || c.id, Author: c.name || c.id,
+      Verified: "", Rating: "", Likes: "", Total_reviews: "", Time: tpWhen(r.reply.time), Experience_date: "", Title: "", Text: r.reply.text || "",
+      Country: "", Language: "", Link: r.link || "",
+    });
+  }
+  return rows;
+}
+
+function tpWideRows(t, repeat) {
+  const c = t.company, rows = [];
+  const companyId = { Company: c.name || c.id, Company_ID: c.id };
+  const companyCells = { ...companyId, TrustScore: c.trustScore ?? "", Total_reviews: c.reviewCount ?? "", Company_url: c.url || "", Company_website: c.website || "" };
+  if (!repeat || t.reviews.size === 0) rows.push({ ...companyCells, Review_link: c.url || "", Depth: 0, Review_id: c.id, Parent_id: "" });
+  for (const r of t.reviews.values()) {
+    rows.push({
+      ...(repeat ? companyCells : companyId),
+      Review_link: r.link || "", Review_author: r.author || "", Review_time: tpWhen(r.published), Experience_date: tpDay(r.experienced),
+      Review_rating: r.rating ?? "", Review_title: r.title || "", Review_text: r.text || "", Verified: r.verified ? "yes" : "",
+      Likes: r.likes ?? "", Country: r.country || "", Language: r.language || "", Author_reviews: r.authorReviews ?? "",
+      Company_reply: r.reply ? r.reply.text : "", Company_reply_time: r.reply ? tpWhen(r.reply.time) : "",
+      Depth: 1, Review_id: r.id, Parent_id: c.id,
+    });
+  }
+  return rows;
+}
+
+function toCsv(rows, COLUMNS) {
+  const cell = v => { v = String(v ?? ""); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return "﻿" + [COLUMNS, ...rows.map(r => COLUMNS.map(c => r[c]))].map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+// ---------- page ----------
+
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const NAMES = { reddit: "Reddit", youtube: "YouTube", amazon: "Amazon", tiktok: "TikTok", trustpilot: "Trustpilot" };
+  const store = new Map();   // grabbed data, keyed by "t3_<id>" (Reddit) or "yt_<id>" (YouTube)
+  let entries = [];          // links for both platforms, in the order they were added
+  let mode = null;           // "reddit" or "youtube"; null while the menu is showing
+  let phase = 0;
+  const reached = { reddit: 1, youtube: 1, amazon: 1, tiktok: 1, trustpilot: 1 };
+  const unsaved = new Set(); // platforms with grabbed data not yet downloaded
+  let ytRun = null;          // AbortController while YouTube is fetching
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // Long titles (Amazon's especially) cut to a quoted 40 characters for status messages.
+  const short = (t, n = 40) => { t = String(t || "").trim(); return `"${t.length > n ? t.slice(0, n).replace(/[\s,.;:|-]+\S*$/, "") + "…" : t}"`; };
+  const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
+
+  const platformOf = t => t.platform || "reddit";
+  const entriesFor = m => entries.filter(e => e.platform === m);
+  const threadsFor = m => [...store].filter(([, t]) => platformOf(t) === m);
+  const modeEntries = () => entriesFor(mode);
+  const modeThreads = () => threadsFor(mode);
+  const threadEntries = () => modeEntries().filter(e => e.id);
+  const waiting = () => threadEntries().filter(e => !store.has(storeKey(e)));
+  const isDone = e => { const t = store.get(storeKey(e)); return !!t && t.complete !== false; };
+  const ytTodo = () => mode === "youtube" ? threadEntries().filter(e => !isDone(e)) : [];
+  const lean = () => $("layout").value === "lean";
+  const columns = () => COLUMN_SETS[mode][lean() ? "lean" : "wide"];
+  const allRows = () => {
+    const repeat = $("repeat").checked;
+    const build = {
+      reddit: t => lean() ? leanRows(t) : threadRows(t, repeat),
+      youtube: t => lean() ? ytLeanRows(t) : ytWideRows(t, repeat),
+      amazon: t => lean() ? amzLeanRows(t) : amzWideRows(t, repeat),
+      tiktok: t => lean() ? ttLeanRows(t) : ttWideRows(t, repeat),
+      trustpilot: t => lean() ? tpLeanRows(t) : tpWideRows(t, repeat),
+    }[mode];
+    return modeThreads().flatMap(([, t]) => build(t));
+  };
+
+  function say(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+  const saveEntries = () => remember("entries", JSON.stringify(entries.map(e => e.raw)));
+
+  function setMode(m) {
+    mode = m;
+    document.body.dataset.mode = m || "";
+    $("heading").textContent = m ? `${NAMES[m]} to CSV` : "Comments to CSV";
+    document.title = $("heading").textContent;
+    $("modeIco").innerHTML = m ? document.querySelector(`.choice[data-mode="${m}"] .ico`).innerHTML : "";
+    $("bar").placeholder = m ? `Paste ${NAMES[m]} links` : "";
+    show(m ? 1 : 0);
+  }
+
+  function addLinks(text) {
+    let added = 0, dupes = 0;
+    const wrong = {};
+    for (const token of text.split(/[\s,]+/).filter(Boolean)) {
+      const link = parseLink(token);
+      if (!link) continue;
+      if (link.platform !== mode) { wrong[link.platform] = (wrong[link.platform] || 0) + 1; continue; }
+      if (entries.some(e => e.key === link.key)) dupes++;
+      else { entries.push(link); added++; }
+    }
+    const hint = Object.entries(wrong).map(([m, n]) => `${plural(n, `${NAMES[m]} link`)} skipped: use ← Switch to add ${n === 1 ? "it" : "them"} under ${NAMES[m]}.`).join(" ");
+    if (!added && !dupes) return say(hint || `No ${NAMES[mode]} links found in that.`, "err");
+    saveEntries();
+    const reviewsHint = GRABS[mode] && phase === 2 && !added ? ` If you meant to paste ${GRABS[mode].noun}s, your clipboard still had the link: click Copy on the ${NAMES[mode]} page again.` : "";
+    say(`${plural(added, "link")} added` + (dupes ? `, ${plural(dupes, "duplicate")} skipped` : "") + "." + (hint ? " " + hint : "") + reviewsHint, hint || reviewsHint ? "err" : added ? "ok" : "");
+    render();
+  }
+
+  // The platforms grabbed with the Grab bookmark: how to read, match and add each one's pasted data.
+  const GRABS = {
+    amazon: { source: AMZ_SOURCE, subject: d => d.product, id: p => p.asin, norm: x => String(x || "").toUpperCase(), idOf: t => t.product?.asin,
+      add: addAmazon, prefix: "amz_", name: t => t.product.title || t.product.asin || "this product", items: t => t.reviews, noun: "review" },
+    tiktok: { source: TT_SOURCE, subject: d => d.video, id: p => p.id, norm: x => String(x || ""), idOf: t => t.video?.id,
+      add: addTikTok, prefix: "tt_", name: t => t.video.title, items: t => t.comments, noun: "comment" },
+    trustpilot: { source: TP_SOURCE, subject: d => d.company, id: p => p.id, norm: x => decodeURIComponent(String(x || "")).toLowerCase(), idOf: t => t.company?.id,
+      add: addTrustpilot, prefix: "tp_", name: t => t.company.title, items: t => t.reviews, noun: "review" },
+  };
+
+  function addText(text, label) {
+    let data;
+    try { data = JSON.parse(text); }
+    catch {
+      throw new Error(GRABS[mode]
+        ? `${label}: not ${GRABS[mode].noun} data. On the ${NAMES[mode]} page, click the Grab bookmark, then Copy.`
+        : `${label}: not a full thread page. Copy the whole page (Ctrl+A first). In Firefox, switch to the "Raw Data" tab before copying.`);
+    }
+    const kind = Array.isArray(data) ? "reddit" : Object.keys(GRABS).find(k => data && data.source === GRABS[k].source) || null;
+    if (kind !== mode)
+      throw new Error(kind ? `That's ${NAMES[kind]} data. Use ← Switch and pick ${NAMES[kind]} to add it.`
+        : mode === "reddit" ? "That isn't a Reddit thread page." : "That isn't data from the Grab bookmark.");
+    if (GRABS[kind]) {
+      const g = GRABS[kind], p = g.subject(data) || {}, mainId = g.norm(g.id(p));
+      const ids = [mainId, ...(p.aliases || []).map(g.norm)].filter(Boolean);
+      const links = threadEntries();
+      // The grab's ID can differ from your link's (Amazon redirects variants), so match by any ID it saw.
+      let entry = links.find(e => ids.includes(g.norm(e.id))) || links.find(e => store.has(storeKey(e)) && g.norm(g.idOf(store.get(storeKey(e))) || "") === mainId);
+      let note = "";
+      if (!entry) {
+        const open = waiting();
+        if (open.length === 1 && !store.has(g.prefix + mainId)) { entry = open[0]; note = ` · matched to ${entry.id}`; }
+      }
+      const { t, added } = g.add(store, data, entry ? storeKey(entry) : null);
+      unsaved.add(kind);
+      const name = short(g.name(t)), total = g.items(t).size.toLocaleString();
+      return (added ? `+${plural(added, g.noun)} · ${name} (${total} total)` : `No new ${g.noun}s · ${name} (${total} total)`) + note;
+    }
+    const before = store.get(data?.[0]?.data?.children?.[0]?.data?.name)?.comments.size;
+    const t = addThread(store, data);
+    unsaved.add("reddit");
+    if (before == null) return `Added ${short(t.post.title)} (${plural(t.comments.size, "comment")})`;
+    const extra = t.comments.size - before;
+    return extra ? `+${plural(extra, "comment")} · ${short(t.post.title)}` : `Already have ${short(t.post.title)}`;
+  }
+
+  async function addFiles(files) {
+    let ok = 0; const errors = [];
+    for (const f of files) {
+      try { addText(await f.text(), f.name); ok++; }
+      catch (e) { errors.push(e.message.startsWith(f.name) ? e.message : `${f.name}: ${e.message}`); }
+    }
+    say(`${plural(ok, "file")} added.` + (errors.length ? " Skipped: " + errors.join(" | ") : ""), errors.length ? "err" : "ok");
+    render();
+  }
+
+  function openNext() {
+    const next = waiting()[0];
+    if (next) window.open(next.url, "_blank", "noopener");
+  }
+
+  // Fetches every YouTube link not yet complete, one video at a time.
+  async function fetchYouTube() {
+    if (ytRun) return;
+    const key = YT_API_KEY;
+    const todo = ytTodo();
+    if (!todo.length) return;
+    ytRun = new AbortController();
+    let done = 0, failed = 0, halted = false;
+    render();
+    for (const e of todo) {
+      delete e.error;
+      let current = null;
+      try {
+        await ytFetchVideo(fetch, e.id, key, {
+          signal: ytRun.signal,
+          onThread: t => { current = t; store.set(storeKey(e), t); unsaved.add("youtube"); render(); },
+          onProgress: t => {
+            const total = t.video.commentCount === "" ? "" : ` of ~${Number(t.video.commentCount).toLocaleString()}`;
+            if (mode === "youtube") say(`Fetching ${short(t.video.title)}: ${t.comments.size.toLocaleString()}${total} comments`);
+            render();
+          },
+        });
+        done++;
+      } catch (err) {
+        halted = true;
+        if (err.name === "AbortError") { say(`Stopped. ${current && !current.complete ? `${short(current.video.title)} is partial; ` : ""}Fetch again to finish.`, "err"); break; }
+        if (err.fatal) { say(err.message, "err"); break; }
+        halted = false;
+        e.error = err.message; failed++;
+      }
+    }
+    ytRun = null;
+    if (!halted && mode === "youtube") say(`Fetched ${plural(done, "video")}` + (failed ? `, ${failed} failed (see list)` : "") + ".", failed ? "err" : "ok");
+    render();
+  }
+
+  function show(n) {
+    phase = n;
+    if (mode) reached[mode] = Math.max(reached[mode], n);
+    say("");
+    render();
+    window.scrollTo(0, 0);
+    if (n === 1) $("bar").focus();
+  }
+
+  const canShow = n => n === 1 || (n <= reached[mode] && (n === 2 ? modeEntries().length > 0 : modeThreads().length > 0));
+
+  function doneItem(t) {
+    const gaps = openGaps(t);
+    const gapHtml = gaps.links.length
+      ? `<span class="gap">~${gaps.missing} hidden</span><details><summary>${plural(gaps.links.length, "optional link")}</summary>` +
+        gaps.links.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join("") + "</details>"
+      : "";
+    return `<li class="done"><span class="dot"></span><span class="title">${esc(t.post.title || t.post.id)}</span><span class="count">${t.comments.size} / ${t.post.num_comments ?? "?"}</span>${gapHtml}</li>`;
+  }
+
+  function ytItem(t, e) {
+    const v = t.video;
+    const flag = e && e.error ? `<span class="gap">${esc(e.error)}</span>` :
+      t.note ? `<span class="gap">${esc(t.note)}</span>` :
+      !t.complete ? `<span class="gap">${ytRun ? "fetching" : "partial"}</span>` : "";
+    return `<li class="${t.complete ? "done" : ""}"><span class="dot"></span><span class="title"><a href="${esc(ytVideoUrl(v.id))}" target="_blank" rel="noopener">${esc(v.title || v.id)}</a></span>` +
+      `<span class="count">${t.comments.size.toLocaleString()} / ${v.commentCount === "" ? "?" : Number(v.commentCount).toLocaleString()}</span>${flag}</li>`;
+  }
+
+  function amzItem(t) {
+    const p = t.product, url = amzProductUrl(p);
+    const name = esc(p.title || p.asin || "Amazon product");
+    return `<li class="done"><span class="dot"></span><span class="title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${name}</a>` : name}</span>` +
+      `<span class="count">${plural(t.reviews.size, "review")}${p.ratingCount !== "" ? ` · ${Number(p.ratingCount).toLocaleString()} ratings` : ""}</span></li>`;
+  }
+
+  function ttItem(t) {
+    const v = t.video, url = ttVideoUrl(v);
+    const replies = [...t.comments.values()].filter(c => c.parentId).length;
+    return `<li class="done"><span class="dot"></span><span class="title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(v.title)}</a>` : esc(v.title)}</span>` +
+      `<span class="count">${plural(t.comments.size - replies, "comment")}${replies ? ` + ${replies.toLocaleString()} replies` : ""}${v.commentCount !== "" && v.commentCount != null ? ` / ~${Number(v.commentCount).toLocaleString()}` : ""}</span></li>`;
+  }
+
+  function tpItem(t) {
+    const c = t.company, replies = [...t.reviews.values()].filter(r => r.reply).length;
+    return `<li class="done"><span class="dot"></span><span class="title">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title)}</span>` +
+      `<span class="count">${plural(t.reviews.size, "review")}${replies ? ` · ${replies.toLocaleString()} replies` : ""}${c.reviewCount !== "" && c.reviewCount != null ? ` / ~${Number(c.reviewCount).toLocaleString()}` : ""}</span></li>`;
+  }
+
+  const grabbedItem = (t, e) => ({ youtube: ytItem, amazon: amzItem, tiktok: ttItem, trustpilot: tpItem })[platformOf(t)]?.(t, e) ?? doneItem(t);
+  const grabbedTitle = e => { const t = store.get(storeKey(e)); return t && (t.video?.title || t.product?.title || t.company?.title); };
+
+  function render() {
+    $("steps").hidden = !mode;
+    $("menuBtn").hidden = !mode;
+    if (mode) for (const b of document.querySelectorAll("#steps button")) {
+      const n = +b.dataset.go;
+      b.className = n === phase ? "active" : n < phase ? "done" : "";
+      if (n === phase) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+      b.disabled = !canShow(n);
+    }
+    for (const n of [0, 1, 2, 3]) $("p" + n).hidden = n !== phase;
+
+    if (phase === 0) {
+      for (const el of document.querySelectorAll("[data-saved]")) {
+        const m = el.dataset.saved, links = entriesFor(m).length, got = threadsFor(m).length;
+        el.textContent = links ? `${plural(links, "link")} saved` + (got ? `, ${got} grabbed` : "") : "";
+      }
+    }
+
+    if (phase === 1) {
+      const list = modeEntries();
+      $("linkCount").textContent = list.length;
+      $("linkList").innerHTML = list.map(e =>
+        `<li class="${isDone(e) ? "done" : ""}"><span class="dot"></span><span class="title">${esc(grabbedTitle(e) || e.label)}</span>` +
+        (e.id ? "" : `<span class="gap">${e.platform === "reddit" ? "share link" : "short link"}</span>`) +
+        `<button class="x" data-remove="${esc(e.key)}" title="Remove" aria-label="Remove">&times;</button></li>`).join("") ||
+        `<li class="empty">No links yet. Paste one or a whole list (<kbd>Ctrl</kbd>+<kbd>V</kbd>), or type a link and press <kbd>Enter</kbd>.</li>`;
+      $("clear").hidden = !list.length;
+      $("go2").disabled = !list.length;
+    }
+
+    if (phase === 2) {
+      const total = threadEntries().length, left = waiting().length, got = total - left;
+      $("grabCount").textContent = `${got} / ${total}`;
+      $("fill").style.width = total ? `${(got / total) * 100}%` : "0";
+      $("next").disabled = !left;
+      const todo = ytTodo().length;
+      $("ytFetch").disabled = !!ytRun || !todo;
+      $("ytFetch").textContent = ytRun ? "Fetching…" : todo ? `Fetch ${plural(todo, "video")}` : "All fetched";
+      $("ytStop").hidden = !ytRun;
+      const listed = new Set(threadEntries().map(storeKey));
+      $("list").innerHTML =
+        modeEntries().map(e => {
+          const t = e.id && store.get(storeKey(e));
+          if (t) return grabbedItem(t, e);
+          const href = e.url || e.raw;
+          const tag = e.error ? `<span class="gap">${esc(e.error)}</span>` : e.id ? `<span class="count">waiting</span>` : `<span class="gap">${e.platform === "reddit" ? "share link" : "short link"}</span>`;
+          return `<li><span class="dot"></span><span class="title"><a href="${esc(href)}" target="_blank" rel="noopener">${esc(e.label)}</a></span>${tag}</li>`;
+        }).join("") +
+        modeThreads().filter(([name]) => !listed.has(name)).map(([, t]) => grabbedItem(t)).join("");
+      const n = modeThreads().length;
+      $("go3").disabled = !n;
+      $("go3").textContent = left && n ? `Continue with ${got} of ${total}` : "Continue";
+    }
+
+    if (phase === 3) {
+      const rows = allRows(), COLUMNS = columns();
+      $("repeatLabel").hidden = lean();
+      const tooLong = rows.filter(r => COLUMNS.some(c => String(r[c] ?? "").length > EXCEL_CELL_LIMIT)).length;
+      $("summary").textContent = `${plural(modeThreads().length, { youtube: "video", amazon: "product", tiktok: "video", trustpilot: "company" }[mode] || "thread")}, ${plural(rows.length, "row")}` +
+        (tooLong ? `. ${plural(tooLong, "row")} exceed Excel's 32,767 character cell limit (the CSV itself is complete)` : "");
+      $("preview").innerHTML = "<table><tr>" + COLUMNS.map(c => `<th>${c}</th>`).join("") + "</tr>" +
+        rows.slice(0, 40).map(r => "<tr>" + COLUMNS.map(c => `<td>${esc(String(r[c] ?? "").slice(0, 120))}</td>`).join("") + "</tr>").join("") + "</table>";
+    }
+  }
+
+  // Removes the current platform's links and grabbed data, leaving the other platform alone.
+  function clearMode() {
+    if (mode === "youtube" && ytRun) ytRun.abort();
+    entries = entries.filter(e => e.platform !== mode);
+    for (const [name] of modeThreads()) store.delete(name);
+    reached[mode] = 1;
+    unsaved.delete(mode);
+    saveEntries();
+  }
+
+  // ----- menu -----
+  for (const c of document.querySelectorAll(".choice")) c.addEventListener("click", () => setMode(c.dataset.mode));
+  $("menuBtn").addEventListener("click", () => setMode(null));
+
+  // ----- phase 1: links -----
+  $("bar").addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !$("bar").value.trim()) return;
+    addLinks($("bar").value);
+    $("bar").value = "";
+  });
+  $("linkList").addEventListener("click", e => {
+    const key = e.target.dataset.remove;
+    if (key == null) return;
+    const i = entries.findIndex(x => x.key === key);
+    if (i < 0) return;
+    const [gone] = entries.splice(i, 1);
+    if (gone.id) store.delete(storeKey(gone));
+    saveEntries();
+    render();
+  });
+  $("clear").addEventListener("click", () => {
+    if (modeThreads().length && !confirm(`Remove all ${NAMES[mode]} links and what you've grabbed?`)) return;
+    clearMode();
+    say("");
+    render();
+  });
+  $("go2").addEventListener("click", () => show(2));
+
+  // ----- phase 2: grab -----
+  $("ytFetch").addEventListener("click", fetchYouTube);
+  $("ytStop").addEventListener("click", () => ytRun && ytRun.abort());
+  $("next").addEventListener("click", openNext);
+  $("bookmarklet").href = grabBookmarklet();
+  $("bookmarklet").addEventListener("click", e => { e.preventDefault(); say("Drag the Grab button to your bookmarks bar, then click it on an Amazon reviews page, a TikTok video or a Trustpilot company page.", "err"); });
+  $("bmToggle").addEventListener("click", () => {
+    const open = $("bmSetup").hidden;
+    $("bmSetup").hidden = !open;
+    $("bmToggle").textContent = open ? "Hide setup" : "Bookmark setup";
+    $("bmToggle").setAttribute("aria-expanded", String(open));
+  });
+  $("auto").addEventListener("change", () => remember("auto", $("auto").checked ? "1" : "0"));
+  $("go3").addEventListener("click", () => show(3));
+  $("drop").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", () => { addFiles([...$("file").files]); $("file").value = ""; });
+  const dropping = () => mode !== "youtube" && phase === 2;
+  for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, e => { e.preventDefault(); if (dropping()) $("drop").classList.add("over"); });
+  document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+  document.addEventListener("drop", e => {
+    e.preventDefault(); $("drop").classList.remove("over");
+    if (dropping()) addFiles([...e.dataTransfer.files]);
+  });
+
+  // Paste anywhere: links are added (on the menu they also pick the platform); a Reddit thread page is grabbed.
+  document.addEventListener("paste", e => {
+    const text = (e.clipboardData.getData("text") || "").trim();
+    if (!text) return;
+    if (!mode) {
+      const first = text.split(/[\s,]+/).map(parseLink).find(Boolean);
+      if (!first) return;
+      e.preventDefault();
+      setMode(first.platform);
+      return addLinks(text);
+    }
+    e.preventDefault();
+    let body = text;
+    const at = text.indexOf('{"source":"comments-to-csv/');
+    if (at > 0) body = text.slice(at, text.lastIndexOf("}") + 1);
+    if (!/^[\[{]/.test(body)) {
+      if (GRABS[mode] && phase === 2 && !text.split(/[\s,]+/).some(parseLink))
+        return say(`That paste wasn't ${GRABS[mode].noun} data (it starts "${text.slice(0, 40)}"). On the ${NAMES[mode]} page, click Copy again, then paste here. Or use Save file and drop the file on the dashed box.`, "err");
+      return addLinks(text);
+    }
+    try {
+      const msg = addText(body, "Paste");
+      const left = waiting().length;
+      say(left || !threadEntries().length ? msg : `${msg} · all grabbed`, "ok");
+      if (phase === 2 && $("auto").checked) openNext();
+    } catch (err) { say(err.message, "err"); }
+    render();
+  });
+
+  // ----- phase 3: download -----
+  $("layout").addEventListener("change", () => { remember("layout", $("layout").value); render(); });
+  $("repeat").addEventListener("change", () => { remember("repeat", $("repeat").checked ? "1" : "0"); render(); });
+  $("download").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([toCsv(allRows(), columns())], { type: "text/csv;charset=utf-8" }));
+    a.download = `${mode}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    unsaved.delete(mode);
+    say(`Downloaded ${a.download}`, "ok");
+  });
+  $("reset").addEventListener("click", () => {
+    if (unsaved.has(mode) && !confirm(`Start over? The ${NAMES[mode]} data you grabbed hasn't been downloaded yet.`)) return;
+    clearMode();
+    show(1);
+  });
+
+  for (const b of document.querySelectorAll("[data-go]")) b.addEventListener("click", () => show(+b.dataset.go));
+  window.addEventListener("beforeunload", e => { if (unsaved.size) e.preventDefault(); });
+
+  try { entries = JSON.parse(recall("entries") || "[]").map(parseLink).filter(Boolean); } catch {}
+  $("repeat").checked = recall("repeat") === "1";
+  $("auto").checked = recall("auto") !== "0";
+  $("layout").value = recall("layout") || "lean";
+  setMode(null);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+// End-to-end test: loads the unpacked extension into Chrome for Testing, points the five sites at local mocks, pastes a
+// mixed list of links, clicks Grab all and checks what comes out (counts, the sign-in pause and Resume, downloads, the
+// Prepare for AI page). Run: npm run test:e2e   (add --headed to watch)
+const fs = require("fs"), os = require("os"), path = require("path"), https = require("https"), { execSync } = require("child_process");
+const puppeteer = require("puppeteer");
+const mocks = require("./mocks.js");
+const core = require("../../extension/lib/core.js");
+
+const EXT = path.resolve(__dirname, "../../extension");
+const OUT = path.join(__dirname, "out");
+const headed = process.argv.includes("--headed");
+const failures = [];
+const check = (ok, what) => { console.log(`${ok ? "  ok  " : "  FAIL"} ${what}`); if (!ok) failures.push(what); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// RFC 4180 CSV, enough to read back the downloads.
+function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch; }
+    else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function cert() {
+  const dir = path.join(OUT, "cert");
+  fs.mkdirSync(dir, { recursive: true });
+  const key = path.join(dir, "key.pem"), crt = path.join(dir, "cert.pem");
+  if (!fs.existsSync(crt)) execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout "${key}" -out "${crt}" -days 30 -subj "/CN=mock"`, { stdio: "ignore" });
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(crt) };
+}
+
+(async () => {
+  fs.rmSync(path.join(OUT, "downloads"), { recursive: true, force: true });
+  fs.mkdirSync(path.join(OUT, "downloads"), { recursive: true });
+  const server = https.createServer(cert(), mocks.handler);
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const rules = mocks.HOSTS.map(h => `MAP ${h} 127.0.0.1:${port}`).join(", ");
+
+  // Downloads go straight to out/downloads under the names the extension gives them.
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ctc-e2e-"));
+  fs.mkdirSync(path.join(profile, "Default"), { recursive: true });
+  fs.writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify({ download: { default_directory: path.join(OUT, "downloads"), prompt_for_download: false } }));
+  const browser = await puppeteer.launch({
+    headless: !headed,
+    userDataDir: profile,
+    pipe: true,
+    enableExtensions: [EXT],
+    args: [`--host-resolver-rules=${rules}`, "--ignore-certificate-errors", "--window-size=1280,1000"],
+  });
+  const swTarget = await browser.waitForTarget(t => t.type() === "service_worker" && t.url().endsWith("background.js"), { timeout: 20000 });
+  const extId = new URL(swTarget.url()).host;
+  const sw = await swTarget.worker();
+  sw.on("console", m => { if (m.type() === "error") console.log("   [service worker]", m.text()); });
+  console.log("Extension loaded:", extId);
+
+
+  const open = async file => {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 900, height: 1100 });
+    page.on("pageerror", e => { console.log("   [page error]", e.message); failures.push("page error: " + e.message); });
+    await page.goto(`chrome-extension://${extId}/${file}`);
+    return page;
+  };
+  const storage = (page, keys = null) => page.evaluate(k => chrome.storage.local.get(k), keys);
+
+  let app = await open("app.html");
+  // Fast settings for the test: no pauses between items, two worker windows at once.
+  await app.evaluate(() => chrome.storage.local.set({ options: { ...DEFAULT_OPTIONS, pauseMin: 0, pauseMax: 0, tabs: 2 } }));
+
+  const links = [
+    "https://www.reddit.com/r/test/comments/abc123/x/",
+    "https://www.reddit.com/r/test/s/SHARE1",
+    "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+    "https://youtu.be/noComments1",
+    "https://www.amazon.com.au/Hydrating-Cream/dp/B0TEST0001/ref=sr_1_1",
+    "https://www.amazon.com.au/dp/B0TEST0002",
+    "https://amzn.to/abc3",
+    "https://www.amazon.com.au/dp/B0SIGNIN01",
+    "https://www.tiktok.com/@brand/video/7300000000000000001",
+    "https://www.tiktok.com/@creator/video/7300000000000000002",
+    "https://www.trustpilot.com/review/example.com",
+    "https://uk.trustpilot.com/review/cards.com",
+  ];
+  // Paste a mixed list on the menu: every link is filed under its platform and the biggest group (Amazon) opens.
+  const paste = (page, text) => page.evaluate(t => {
+    const dt = new DataTransfer();
+    dt.setData("text", t);
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, text);
+  await app.screenshot({ path: path.join(OUT, "menu.png"), fullPage: true });
+  await paste(app, links.join("\n"));
+  await sleep(700);
+  let status = await app.$eval("#status", e => e.textContent);
+  check(await app.evaluate(() => document.body.dataset.mode) === "all", "pasting on the menu opens Universal");
+  check(status === "12 links added (2 Reddit, 2 YouTube, 4 Amazon, 2 TikTok, 2 Trustpilot).", `adding links: "${status}"`);
+  check((await app.$$("#list li[data-s]")).length === 12 && (await app.$$("#list .group")).length === 5, "Universal lists all 12 links in 5 platform groups");
+  check(await app.$eval('[data-stars="amazon"]', e => e.offsetParent !== null) && await app.$eval('[data-stars="trustpilot"]', e => e.offsetParent !== null), "Universal shows every platform's settings");
+  await app.click("#settings summary");
+  await sleep(300);
+  await app.screenshot({ path: path.join(OUT, "universal.png"), fullPage: true });
+  await app.click("#settings summary");
+
+  // A single platform's page shows only that platform.
+  await app.click("#back");
+  await app.click('.choice[data-mode="amazon"]');
+  await sleep(300);
+  check((await app.$$("#list li[data-s]")).length === 4, "the Amazon page lists only the 4 Amazon links");
+  await app.type("#bar", "https://www.amazon.com.au/dp/B0TEST0002 https://www.reddit.com/r/test/comments/zzz999/q/");
+  await app.keyboard.press("Enter");
+  await sleep(500);
+  status = await app.$eval("#status", e => e.textContent);
+  check(status === "0 links added, 1 duplicate skipped. 1 Reddit link went to Reddit.", `duplicate skipped, other platform filed: "${status}"`);
+  await app.evaluate(() => chrome.runtime.sendMessage({ cmd: "remove", key: "zzz999" }));
+  check(await app.$eval("#settingsTitle", e => e.textContent) === "Amazon settings", "settings are titled for the platform");
+  check(await app.$eval('[data-stars="amazon"]', e => e.offsetParent !== null) && await app.$eval('[data-stars="trustpilot"]', e => e.offsetParent === null), "only Amazon's settings show");
+
+  // Start Amazon from its own page, then everything else from Universal; they run side by side.
+  console.log("Grabbing…");
+  const t0 = Date.now();
+  await app.click("#grab");
+  await sleep(500);
+  await app.click("#back");
+  await app.click('.choice[data-mode="all"]');
+  await sleep(500);
+  check(/^Grab all \(8\)$/.test(await app.$eval("#grab", e => e.textContent)), "Universal offers to start the 8 links not already grabbing");
+  await app.click("#grab");
+  await app.click("#back");
+  await sleep(1500);
+  const live = await app.$$eval(".saved.live", l => l.length);
+  check(live >= 3, `the menu shows platforms grabbing at once: ${live}`);
+  // Closing the page mustn't stop the runs.
+  await app.close();
+  await sleep(4000);
+  app = await open("app.html");
+  check((await storage(app, "run")).run.platforms.length > 0, "the runs carry on after the page is closed");
+
+  let resumed = false;
+  for (;;) {
+    const { run, jobs } = await storage(app, ["run", "jobs"]);
+    if (run.login.amazon && !resumed) {
+      check(/sign in/.test(run.messages.amazon), `Amazon waits for a sign-in: "${run.messages.amazon}"`);
+      await app.goto(`chrome-extension://${extId}/app.html#amazon`);
+      await sleep(800);
+      check(!(await app.$eval("#banner", e => e.hidden)), "the login banner shows on the Amazon page");
+      check(await app.$eval(`.choice[data-mode="amazon"] .saved`, e => e.textContent) === "Waiting for a login", "the menu says Amazon waits for a login");
+      await app.screenshot({ path: path.join(OUT, "app-paused.png"), fullPage: true });
+      const before = (await browser.pages()).length;
+      await app.click("#bannerLogin");
+      const signin = await browser.waitForTarget(t => /amazon\.com\.au\/(product-reviews\/B0SIGNIN01|ap\/signin)/.test(t.url()), { timeout: 10000 }).catch(() => null);
+      check(!!signin && (await browser.pages()).length === before + 1, "Open sign-in page opens Amazon in a normal tab");
+      if (signin) await (await signin.page()).close();
+      mocks.state.amazonLoggedIn = true;
+      resumed = true;
+      await app.click("#bannerResume");
+    }
+    if (!run.platforms.length && !Object.keys(run.login).length && Date.now() - t0 > 5000) break;
+    if (Date.now() - t0 > 3 * 60000) { failures.push("timed out"); console.log(JSON.stringify(jobs.filter(j => j.status !== "done"), null, 1), JSON.stringify(run)); break; }
+    await sleep(1000);
+  }
+  console.log(`Run finished in ${Math.round((Date.now() - t0) / 1000)} s`);
+  await sleep(1500);
+  const leftover = (await browser.pages()).map(pg => pg.url()).filter(u => /worker\.html|^https:\/\/[^/]*(amazon|reddit|tiktok|trustpilot)/.test(u));
+  check(!leftover.length, `worker windows closed when grabbing finished${leftover.length ? `: ${leftover.join(", ")}` : ""}`);
+  check(resumed, "the run paused for the Amazon sign-in and resumed");
+
+  const { jobs, run } = await storage(app, ["jobs", "run"]);
+  console.log("   " + core.PLATFORMS.map(p => `${p}: ${run.messages[p]}`).join(" | "));
+  check(core.PLATFORMS.every(p => /^Finished: \d+ done\.$/.test(run.messages[p] || "")), "each platform reports its own finish");
+  const byLabel = Object.fromEntries(jobs.map(j => [j.id || j.raw, j]));
+  const expect = {
+    abc123: 157, def456: 2, AAAAAAAAAAA: 140, noComments1: 0,
+    B0TEST0001: 167, B0TEST0002: 40, B0TEST0003: 25, B0SIGNIN01: 15,
+    "7300000000000000001": 156, "7300000000000000002": 60, "example.com": 85, "cards.com": 15,
+  };
+  for (const [id, n] of Object.entries(expect)) {
+    const j = byLabel[id];
+    check(j && j.status === "done" && j.items === n, `${id}: ${j ? `${j.status}, ${j.items} items (want ${n})${j.note ? `, note "${j.note}"` : ""}${j.error ? `, error "${j.error}"` : ""}` : "missing"}`);
+  }
+  check(jobs.length === 12, `12 jobs (short and share links resolved in place): ${jobs.length}`);
+  check(/5★ 100 · 4★ 25 · 3★ 12 · 2★ 0 · 1★ 30/.test(byLabel.B0TEST0001?.note || ""), `Amazon per-star breakdown: "${byLabel.B0TEST0001?.note}"`);
+  check(/filter ignored/.test(byLabel.B0TEST0002?.note || "") === false, `Amazon dropdown fallback applied the filter: "${byLabel.B0TEST0002?.note}"`);
+  check(/read by scrolling/.test(byLabel["7300000000000000002"]?.note || "") && !/without dates/.test(byLabel["7300000000000000002"]?.note || ""), `TikTok scroll fallback kept dates: "${byLabel["7300000000000000002"]?.note}"`);
+  check(byLabel.noComments1?.note === "comments off", `YouTube comments off noted: "${byLabel.noComments1?.note}"`);
+  check(mocks.state.hits["tiktok:list:direct"] > 0 && mocks.state.hits["tiktok:list:signed"] > 0, "TikTok used the direct feed and captured the page's own (signed) requests");
+
+  // Data spot checks.
+  const data = await storage(app);
+  const tt2 = core.unpackThread(data["d:tt_7300000000000000002"]);
+  check([...tt2.comments.values()].every(c => c.time), "every TikTok comment from the scroll fallback has a date");
+  const amz2 = core.unpackThread(data["d:amz_B0TEST0002"]);
+  check([...amz2.reviews.values()].filter(r => r.rating === 1).length === 8, "dropdown-filtered Amazon list has 8 one-star reviews");
+  const rd = core.unpackThread(data["d:t3_abc123"]);
+  check(rd.comments.has("t1_c3c") && rd.comments.has("t1_h149") && core.openGaps(rd).missing === 0, "Reddit hidden comments and continue-thread loaded, none missing");
+  check(!("extra_field" in rd.comments.get("t1_c1")), "Reddit data is trimmed to the fields the CSV uses");
+
+  // Downloads: a platform's page downloads its CSV; Universal downloads one per platform.
+  const dl = path.join(OUT, "downloads");
+  await app.goto(`chrome-extension://${extId}/app.html#amazon`);
+  await sleep(1000);
+  await app.click("#previewBox summary");
+  await sleep(400);
+  await app.screenshot({ path: path.join(OUT, "app-amazon-done.png"), fullPage: true });
+  check(await app.$eval("#summary", e => e.textContent) === "4 products, 251 rows", "Amazon page download summary");
+  check(await app.$eval("#download", e => e.textContent) === "Download CSV", "a platform page downloads one CSV");
+  await app.goto(`chrome-extension://${extId}/app.html#all`);
+  await sleep(1200);
+  await app.screenshot({ path: path.join(OUT, "universal-done.png"), fullPage: true });
+  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs", "Universal downloads 5 CSVs");
+  await app.click("#download");
+  const date = new Date().toISOString().slice(0, 10);
+  for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.endsWith(".csv")).length < 5; i++) await sleep(250);
+  await sleep(500);
+  for (const p of core.PLATFORMS) {
+    const name = `${p}_${date}.csv`;
+    if (!fs.existsSync(path.join(dl, name))) { check(false, `${name} downloaded`); continue; }
+    const table = parseCsv(fs.readFileSync(path.join(dl, name), "utf8"));
+    const want = Object.entries(expect).filter(([id]) => byLabel[id]?.platform === p).reduce((a, [, n]) => a + n, 0);
+    check(table[0].join() === core.COLUMN_SETS[p].lean.join() && table.length - 1 >= want, `${name}: Lean header matches the original tool, ${table.length - 1} rows for ${want} items`);
+  }
+  check(fs.readdirSync(dl).filter(f => f.endsWith(".csv")).length === 5, "5 separate CSVs, one per platform");
+  await app.goto(`chrome-extension://${extId}/app.html`);
+  await sleep(600);
+  await app.screenshot({ path: path.join(OUT, "menu-done.png"), fullPage: true });
+
+  await browser.close();
+  server.close();
+  console.log(failures.length ? `\n${failures.length} FAILED` : "\nAll end-to-end checks passed.");
+  process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

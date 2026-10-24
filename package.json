@@ -1,0 +1,14 @@
+{
+  "name": "comments-to-csv",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Chrome extension that grabs comments and reviews into CSVs and prepares them for AI analysis.",
+  "scripts": {
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e/run.js",
+    "icons": "node tools/make-icons.js"
+  },
+  "devDependencies": {
+    "puppeteer": "^24.43.1"
+  }
+}

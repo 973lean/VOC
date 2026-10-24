@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepare for AI</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="band" aria-hidden="true"></div>
+<main>
+  <div id="top">
+    <h1>Prepare for AI</h1>
+    <nav class="tabs" aria-label="Pages" id="tabs">
+      <a href="app.html">Collect</a>
+      <a href="prepare.html" aria-current="page">Prepare for AI</a>
+    </nav>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <section id="dataPanel">
+    <h2>Data<span class="badge" id="rowCount">0</span><span class="info" tabindex="0" aria-label="About the data">i<span class="tip" role="tooltip">
+      <b>What goes in</b>
+      <ul>
+        <li>Everything you grabbed with the extension (untick sources to leave them out)</li>
+        <li>And/or CSV files: this tool's Lean, Wide or combined CSVs, or any CSV with a text column</li>
+        <li>Nothing is uploaded: it all runs in this page</li>
+      </ul>
+    </span></span></h2>
+    <div id="extSources"></div>
+    <div id="drop" tabindex="0" role="button">Drop CSV files here, or click to choose</div>
+    <input type="file" id="file" multiple accept=".csv,text/csv" hidden>
+    <ul class="list" id="fileList"></ul>
+  </section>
+
+  <section id="filterPanel">
+    <h2>Filter<span class="info" tabindex="0" aria-label="About the filters">i<span class="tip" role="tooltip">
+      <b>Why filter</b>
+      <ul>
+        <li>An AI reads a focused set better than everything: less noise, and it fits in one chat</li>
+        <li>The dataset's header lists every filter used, so the AI knows it's reading a sample</li>
+      </ul>
+      <b>Good to know</b>
+      <ul>
+        <li>Star ratings only apply to Amazon and Trustpilot reviews; Reddit, YouTube and TikTok comments are "unrated"</li>
+        <li>Likes are upvotes, likes or helpful votes; most Amazon reviews have none, so a minimum leaves many out</li>
+        <li>Repeated texts become one line marked ×N, because a repeated complaint is a signal</li>
+      </ul>
+    </span></span></h2>
+    <div class="grid" id="filters">
+      <span class="lab">About</span>
+      <input class="field wide" type="text" data-prep="topic" placeholder="e.g. Brand X hydrating face cream (used in the prompt)">
+      <span class="lab top">Include</span>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" data-prep="include.comments">Comments and reviews</label>
+        <label class="chip"><input type="checkbox" data-prep="include.replies">Replies</label>
+        <label class="chip"><input type="checkbox" data-prep="include.posts">Reddit posts</label>
+        <label class="chip"><input type="checkbox" data-prep="include.captions">Video descriptions</label>
+        <label class="chip"><input type="checkbox" data-prep="include.owner">Creator and company replies</label>
+      </div>
+      <span class="lab top">Star ratings</span>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" data-rating="1">1&#9733;</label>
+        <label class="chip"><input type="checkbox" data-rating="2">2&#9733;</label>
+        <label class="chip"><input type="checkbox" data-rating="3">3&#9733;</label>
+        <label class="chip"><input type="checkbox" data-rating="4">4&#9733;</label>
+        <label class="chip"><input type="checkbox" data-rating="5">5&#9733;</label>
+        <label class="chip"><input type="checkbox" data-prep="unrated">Unrated comments</label>
+      </div>
+      <span class="lab">Length</span>
+      <div class="row"><span class="muted">At least</span><input class="field num" type="number" min="0" data-prep="minWords"><span class="muted">words; cut texts over</span><input class="field num" type="number" min="0" step="100" data-prep="maxChars"><span class="muted">characters</span></div>
+      <span class="lab">Likes</span>
+      <div class="row"><span class="muted">At least</span><input class="field num" type="number" min="0" data-prep="minLikes"></div>
+      <span class="lab">Dates</span>
+      <div class="row"><input class="field" type="date" data-prep="from" aria-label="From"><span class="muted">to</span><input class="field" type="date" data-prep="to" aria-label="To"></div>
+      <span class="lab">Mentions any of</span>
+      <input class="field wide" type="text" data-prep="any" placeholder="comma separated, e.g. smell, scent, fragrance">
+      <span class="lab">Leave out any of</span>
+      <input class="field wide" type="text" data-prep="none" placeholder="comma separated, e.g. giveaway, discount code">
+      <span class="lab top">Clean up</span>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" data-prep="dedupe">Merge repeated texts</label>
+        <label class="chip"><input type="checkbox" data-prep="lowSignal">Remove bots, deleted and emoji-only</label>
+        <label class="chip"><input type="checkbox" data-prep="stripLinks">Replace links with [link]</label>
+      </div>
+    </div>
+  </section>
+
+  <section id="fitPanel">
+    <h2>Fit and prompt<span class="info" tabindex="0" aria-label="About fitting">i<span class="tip" role="tooltip">
+      <b>Chat size</b>
+      <ul>
+        <li>How much text the chat can take, leaving room for its answer. Token counts are estimates (about 4 characters each)</li>
+        <li>"One paste" keeps it short enough for chats that limit how much you can paste at once</li>
+      </ul>
+      <b>When it doesn't fit</b>
+      <ul>
+        <li><b>Balanced sample</b>: every platform and star rating keeps a fair share (small groups are boosted), most liked and detailed first</li>
+        <li><b>Most liked and detailed</b>: the top items overall</li>
+        <li><b>Split into parts</b>: keeps everything; you paste the parts one after another into the same chat</li>
+      </ul>
+      <b>Prompt</b>
+      <ul>
+        <li>{topic} becomes what you typed in About; {platforms} the platforms in the data</li>
+        <li>Edit it freely; it's remembered</li>
+      </ul>
+    </span></span></h2>
+    <div class="grid">
+      <span class="lab">Chat size</span>
+      <div class="row"><select id="budget" data-prep="budget"></select><input class="field" style="width:130px" type="number" min="1000" step="1000" data-prep="customTokens" id="customTokens" aria-label="Custom token budget"><span class="muted" id="customLab">tokens</span></div>
+      <span class="lab top">If it doesn't fit</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="overflow" value="balanced">Balanced sample</label>
+        <label class="chip"><input type="radio" name="overflow" value="best">Most liked and detailed</label>
+        <label class="chip"><input type="radio" name="overflow" value="split">Split into parts</label>
+      </div>
+      <span class="lab">Prompt</span>
+      <div class="row"><select id="promptId" data-prep="promptId"></select><button class="linkbtn" id="resetPrompt">Reset to this template</button></div>
+    </div>
+    <textarea id="prompt" spellcheck="true" aria-label="Prompt" style="margin-top:14px"></textarea>
+  </section>
+
+  <section id="resultPanel">
+    <h2>Result</h2>
+    <div class="funnel" id="funnel"></div>
+    <ul class="reasons" id="reasons"></ul>
+    <div class="bars" id="bars"></div>
+    <p class="hint" id="warn"></p>
+    <ul class="parts" id="parts"></ul>
+    <div class="actions">
+      <button class="btn" id="csv">Download filtered CSV</button>
+      <span class="spacer"></span>
+      <button class="btn" id="saveAll">Download .md</button>
+      <button class="btn primary" id="copy1">Copy for AI</button>
+    </div>
+    <details class="panel sub" id="previewBox" open>
+      <summary>Preview</summary>
+      <div class="body"><pre class="preview" id="preview"></pre></div>
+    </details>
+  </section>
+</main>
+<script src="lib/core.js"></script>
+<script src="lib/prepare.js"></script>
+<script src="prepare-page.js"></script>
+</body>
+</html>
