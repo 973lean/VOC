@@ -69,6 +69,7 @@ function setMode(m, quiet) {
     $("settings").open = recall("settingsOpen:" + mode) === "1";
     $("layout").value = recall("layout:" + mode) || "lean";
     $("repeat").checked = recall("repeat:" + mode) === "1";
+    $("scrapeName").value = recall("name:" + mode) || "";
     $("previewBox").open = false;
   }
   window.scrollTo(0, 0);
@@ -223,6 +224,9 @@ $("settings").addEventListener("toggle", () => { if (mode) remember("settingsOpe
 // ---------- download ----------
 
 const today = () => new Date().toISOString().slice(0, 10);
+// The scrape's name, made safe for a file name: "Q3 skincare / Reddit" -> "Q3-skincare-Reddit".
+const scrapeName = () => $("scrapeName").value.trim().replace(/[\\/:*?"<>|\s]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 80);
+const fileName = p => [scrapeName(), p, today()].filter(Boolean).join("_") + ".csv";
 const subjects = (p, n) => n === 1 ? SUBJECT_NOUN[p] : SUBJECT_NOUN[p].replace(/y$/, "ie") + "s";
 
 // One file per platform on this page, from the grabbed data, in the order the links were added.
@@ -233,7 +237,7 @@ async function loadFiles() {
   return scope().map(p => {
     const threads = keys.filter(x => x.p === p && got["d:" + x.k]).map(x => unpackThread(got["d:" + x.k]));
     const columns = COLUMN_SETS[p][layout];
-    return { p, threads: threads.length, columns, name: `${p}_${today()}.csv`, rows: threads.flatMap(t => buildRows(p, t, layout, repeat)) };
+    return { p, threads: threads.length, columns, name: fileName(p), rows: threads.flatMap(t => buildRows(p, t, layout, repeat)) };
   }).filter(f => f.threads);
 }
 
@@ -262,6 +266,7 @@ function renderPreview() {
 
 $("layout").addEventListener("change", () => { remember("layout:" + mode, $("layout").value); renderDownload(); });
 $("repeat").addEventListener("change", () => { remember("repeat:" + mode, $("repeat").checked ? "1" : "0"); renderDownload(); });
+$("scrapeName").addEventListener("input", () => { remember("name:" + mode, $("scrapeName").value); files.forEach(f => f.name = fileName(f.p)); });
 $("previewBox").addEventListener("toggle", renderPreview);
 $("download").addEventListener("click", async () => {
   await renderDownload();

@@ -228,6 +228,14 @@ function cert() {
     check(table[0].join() === core.COLUMN_SETS[p].lean.join() && table.length - 1 >= want, `${name}: Lean header matches the original tool, ${table.length - 1} rows for ${want} items`);
   }
   check(fs.readdirSync(dl).filter(f => f.endsWith(".csv")).length === 5, "5 separate CSVs, one per platform");
+  // A named scrape puts its name at the front of the file name.
+  await app.goto(`chrome-extension://${extId}/app.html#amazon`);
+  await sleep(800);
+  await app.type("#scrapeName", "Q3 skincare/test");
+  await app.click("#download");
+  const named = `Q3-skincare-test_amazon_${date}.csv`;
+  for (let i = 0; i < 40 && !fs.existsSync(path.join(dl, named)); i++) await sleep(250);
+  check(fs.existsSync(path.join(dl, named)), `named scrape downloads as ${named}`);
   await app.goto(`chrome-extension://${extId}/app.html`);
   await sleep(600);
   await app.screenshot({ path: path.join(OUT, "menu-done.png"), fullPage: true });

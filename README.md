@@ -18,7 +18,7 @@ Update: replace the folder, then click **Reload** on the extension card. Grabbed
 - Platforms run side by side and each finishes, stops or waits for a login on its own. Amazon, TikTok, Trustpilot and
   Reddit open in a separate *worker window* logged in as you; YouTube uses the API. Closing the page doesn't stop a run.
   If a site wants a login or CAPTCHA, that platform pauses: deal with it in the worker window, then **Resume**.
-- CSVs: `<platform>_<date>.csv`, Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`.
+- CSVs: `<platform>_<date>.csv`, or `<name>_<platform>_<date>.csv` if you type a name in **Name this scrape** (remembered per page), Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`.
 - Prepare for AI (filtering for an LLM chat) is parked in `parked/prepare-for-ai/`; see its README to bring it back.
 
 ## Layout
