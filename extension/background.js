@@ -31,6 +31,7 @@ const ready = (async () => {
   await chrome.storage.local.set({ jobs, run });
   if (run.platforms.length) startLanes();
   else closeWorkers();
+  checkForUpdate();
 })();
 
 let saveTimer = null;
@@ -122,6 +123,7 @@ function addLinks(text) {
   for (const token of text.split(/[\s,]+/).filter(Boolean)) {
     const link = parseLink(token);
     if (!link) continue;
+    if (link.platform === "reddit" && !link.id && !/\/s\/[^/]/.test(token)) continue;
     if (jobs.some(j => j.key === link.key)) { dupes[link.platform] = (dupes[link.platform] || 0) + 1; continue; }
     jobs.push(newJob(link));
     by[link.platform] = (by[link.platform] || 0) + 1;
@@ -268,6 +270,7 @@ chrome.alarms.onAlarm.addListener(async a => {
   if (a.name !== "ctc-watchdog") return;
   await ready;
   if (run.platforms.length && !lanesUp.size) startLanes();
+  checkForUpdate();
 });
 
 // ---------- the worker window ----------
@@ -542,4 +545,71 @@ async function openApp() {
   } else await chrome.tabs.create({ url });
 }
 chrome.action.onClicked.addListener(openApp);
-chrome.runtime.onInstalled.addListener(d => { if (d.reason === "install") openApp(); });
+chrome.runtime.onInstalled.addListener(async d => {
+  makeMenus();
+  if (d.reason === "install") return openApp();
+  // Reloaded into a newer version: reopen the app if it was open.
+  const { updated } = await chrome.storage.local.get("updated");
+  if (updated && updated.reopen) chrome.tabs.create({ url: updated.reopen, active: false });
+});
+
+// ---------- right-click menu ----------
+
+const AMAZON_TLDS = ["com", "ca", "com.mx", "com.br", "co.uk", "ie", "de", "fr", "it", "es", "nl", "se", "pl", "com.be", "com.tr", "ae", "sa", "eg", "in", "co.jp", "sg", "com.au"];
+const LINK_PATTERNS = [
+  "*://*.reddit.com/*", "*://redd.it/*", "*://*.youtube.com/*", "*://youtu.be/*", "*://*.tiktok.com/*", "*://*.trustpilot.com/*",
+  "*://amzn.to/*", "*://a.co/*", "*://amzn.eu/*", "*://amzn.asia/*", ...AMAZON_TLDS.map(t => `*://*.amazon.${t}/*`),
+];
+
+function makeMenus() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: "ctc-link", title: "Add link to Comments to CSV", contexts: ["link"], targetUrlPatterns: LINK_PATTERNS });
+    chrome.contextMenus.create({ id: "ctc-page", title: "Add this page to Comments to CSV", contexts: ["page"], documentUrlPatterns: LINK_PATTERNS });
+    chrome.contextMenus.create({ id: "ctc-all", title: "Add all supported links on this page", contexts: ["page"] });
+  });
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => onMenu(info, tab));
+async function onMenu(info, tab) {
+  await ready;
+  let text = info.menuItemId === "ctc-link" ? info.linkUrl : info.menuItemId === "ctc-page" ? info.pageUrl : "";
+  if (info.menuItemId === "ctc-all") {
+    try {
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => [...document.querySelectorAll("a[href]")].map(a => a.href) });
+      text = (r && r.result || []).join(" ");
+    } catch { return flash("!", "Couldn't read the links on this page."); }
+  }
+  const r = addLinks(text || "");
+  const added = Object.values(r.by).reduce((a, b) => a + b, 0), dupes = Object.values(r.dupes).reduce((a, b) => a + b, 0);
+  const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
+  flash(added ? "+" + added : dupes ? "0" : "!", added ? `Added ${plural(added, "link")} (${by})` : dupes ? "Already in the list" : "No supported links there");
+  return r;
+}
+
+// Shows the result on the toolbar icon for a few seconds.
+let flashTimer = 0;
+function flash(text, title) {
+  chrome.action.setBadgeBackgroundColor({ color: text.startsWith("+") ? "#13804a" : "#646a74" });
+  chrome.action.setBadgeText({ text });
+  chrome.action.setTitle({ title: `Comments to CSV: ${title}` });
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { chrome.action.setBadgeText({ text: "" }); chrome.action.setTitle({ title: "Comments to CSV" }); }, 4000);
+}
+
+// ---------- updating itself ----------
+
+// An unpacked extension doesn't update itself, but its files are read from its folder. When the folder holds another
+// version (you pulled from GitHub, or the update task in tools/ did), reload into it once nothing is being grabbed.
+async function checkForUpdate() {
+  try {
+    const disk = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
+    const now = chrome.runtime.getManifest().version;
+    if (!disk.version || disk.version === now || run.platforms.length || active.size) return;
+    // Each version is tried once, so a reload that didn't take can't turn into a reload every minute.
+    const { updateTried } = await chrome.storage.local.get("updateTried");
+    if (updateTried === disk.version) return;
+    const [app] = await chrome.tabs.query({ url: chrome.runtime.getURL("app.html") + "*" });
+    await chrome.storage.local.set({ updateTried: disk.version, updated: { from: now, to: disk.version, reopen: app ? app.url : "" } });
+    chrome.runtime.reload();
+  } catch {}
+}

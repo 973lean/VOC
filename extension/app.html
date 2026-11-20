@@ -21,11 +21,18 @@
   <section id="menu">
     <h2>Choose a source</h2>
     <div class="choices" id="choices"></div>
-    <p class="hint">Tip: paste a list of links here to open Universal with them.</p>
+    <p class="hint">Tip: paste a list of links here to open Universal with them, or right-click a link on any page and choose Add link to Comments to CSV.</p>
+    <p class="hint" id="version"></p>
   </section>
 
   <!-- ---------- Universal or one platform ---------- -->
   <div id="view" hidden>
+    <div class="namebar">
+      <label for="fileName">File name</label>
+      <input id="fileName" class="field" type="text" autocomplete="off" spellcheck="false">
+      <span class="muted" id="fileExt">.csv</span>
+    </div>
+
     <div class="banner" id="banner" hidden>
       <p id="bannerText"></p>
       <button class="btn small" id="bannerLogin">Open sign-in page</button>

@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Comments to CSV",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs, and prepares them for AI analysis.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "downloads", "alarms"],
+  "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "downloads", "alarms", "contextMenus", "activeTab"],
   "host_permissions": [
     "https://*.reddit.com/*",
     "https://www.googleapis.com/*",

@@ -127,6 +127,14 @@ function reddit(u, res) {
     const ids = (u.searchParams.get("children") || "").split(",");
     return json(res, { json: { errors: [], data: { things: ids.filter(id => HIDDEN.includes(id)).map(id => rc(id, "t3_abc123", `Hidden comment ${id}: this cream made my skin feel tight by lunchtime`, 1)) } } });
   }
+  if (u.pathname === "/search/") {
+    // A search results page: each thread has a title link and a comments link, among subreddit and user links.
+    const threads = [["ser001", "OldManDog", "Can anything be done for daily incontinence?"], ["ser002", "olddogs", "Sleep deprivation, a caregiver's take"], ["ser003", "seniordogs", "Is it cruel to take his bed away?"]];
+    return send(res, 200, "text/html", html(`<h1>Search results</h1>` + threads.map(([id, sub, title]) =>
+      `<div><a href="/r/${sub}/">r/${sub}</a> <a href="/user/someone/">u/someone</a>
+        <a href="/r/${sub}/comments/${id}/slug/">${title}</a> <a href="/r/${sub}/comments/${id}/slug/#comments">51 comments</a></div>`).join("") +
+      `<a href="https://www.reddit.com/">Home</a> <a href="https://example.com/elsewhere">Elsewhere</a>`));
+  }
   if (u.pathname === "/r/test/s/SHARE1") return redirect(res, "https://www.reddit.com/r/test/comments/def456/y/");
   if (u.pathname === "/r/test/comments/def456/y/") return send(res, 200, "text/html", html("<h1>Thread page</h1>"));
   if (u.pathname === "/r/test/comments/def456.json") {

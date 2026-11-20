@@ -70,6 +70,9 @@ function setMode(m, quiet) {
     $("layout").value = recall("layout:" + mode) || "lean";
     $("repeat").checked = recall("repeat:" + mode) === "1";
     $("previewBox").open = false;
+    $("fileName").value = recall("fileName:" + mode) || "";
+    $("fileName").placeholder = mode === ALL ? `e.g. skincare (blank for ${PLATFORMS[0]}_${today()}.csv and so on)` : `${mode}_${today()}`;
+    $("fileExt").textContent = mode === ALL ? "_reddit.csv, _amazon.csv …" : ".csv";
   }
   window.scrollTo(0, 0);
   render();
@@ -225,6 +228,12 @@ $("settings").addEventListener("toggle", () => { if (mode) remember("settingsOpe
 const today = () => new Date().toISOString().slice(0, 10);
 const subjects = (p, n) => n === 1 ? SUBJECT_NOUN[p] : SUBJECT_NOUN[p].replace(/y$/, "ie") + "s";
 
+// The name typed at the top of the page: used as-is on a platform's page, as a prefix in Universal
+// (skincare -> skincare_reddit.csv). Blank gives the usual <platform>_<date>.csv.
+const typedName = () => $("fileName").value.trim().replace(/\.csv$/i, "").replace(/[\\/:*?"<>|]+/g, "-").replace(/^[.\s-]+|[.\s]+$/g, "");
+const fileNameFor = p => { const n = typedName(); return !n ? `${p}_${today()}.csv` : mode === ALL ? `${n}_${p}.csv` : `${n}.csv`; };
+$("fileName").addEventListener("input", () => { if (mode) remember("fileName:" + mode, $("fileName").value); });
+
 // One file per platform on this page, from the grabbed data, in the order the links were added.
 async function loadFiles() {
   const layout = $("layout").value, repeat = $("repeat").checked;
@@ -233,7 +242,7 @@ async function loadFiles() {
   return scope().map(p => {
     const threads = keys.filter(x => x.p === p && got["d:" + x.k]).map(x => unpackThread(got["d:" + x.k]));
     const columns = COLUMN_SETS[p][layout];
-    return { p, threads: threads.length, columns, name: `${p}_${today()}.csv`, rows: threads.flatMap(t => buildRows(p, t, layout, repeat)) };
+    return { p, threads: threads.length, columns, name: fileNameFor(p), rows: threads.flatMap(t => buildRows(p, t, layout, repeat)) };
   }).filter(f => f.threads);
 }
 
@@ -245,7 +254,8 @@ async function renderDownload() {
   files = got;
   $("repeatLabel").hidden = $("layout").value === "lean";
   $("download").disabled = !files.length;
-  $("download").textContent = files.length > 1 ? `Download ${files.length} CSVs` : "Download CSV";
+  const rowCount = files.reduce((n, f) => n + f.rows.length, 0);
+  $("download").textContent = (files.length > 1 ? `Download ${files.length} CSVs` : "Download CSV") + (files.length ? ` · ${plural(rowCount, "row")}` : "");
   const long = files.reduce((n, f) => n + f.rows.filter(r => f.columns.some(c => String(r[c] ?? "").length > EXCEL_CELL_LIMIT)).length, 0);
   $("summary").textContent = !files.length ? "Nothing grabbed yet"
     : files.map(f => `${mode === ALL ? NAMES[f.p] + ": " : ""}${f.threads.toLocaleString()} ${subjects(f.p, f.threads)}, ${plural(f.rows.length, "row")}`).join(" · ") +
@@ -265,6 +275,7 @@ $("repeat").addEventListener("change", () => { remember("repeat:" + mode, $("rep
 $("previewBox").addEventListener("toggle", renderPreview);
 $("download").addEventListener("click", async () => {
   await renderDownload();
+  for (const f of files) f.name = fileNameFor(f.p);
   for (const f of files) {
     const url = URL.createObjectURL(new Blob([toCsv(f.rows, f.columns)], { type: "text/csv;charset=utf-8" }));
     await chrome.downloads.download({ url, filename: f.name, conflictAction: "uniquify" });
@@ -297,7 +308,7 @@ $("bar").addEventListener("keydown", e => {
   $("bar").value = "";
 });
 document.addEventListener("paste", e => {
-  if (e.target.closest && e.target.closest("#opts, select, textarea")) return;
+  if (e.target.closest && e.target.closest("#opts, #fileName, select, textarea")) return;
   const text = (e.clipboardData.getData("text") || "").trim();
   if (!text) return;
   e.preventDefault();
@@ -369,4 +380,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
   options = mergeOptions(s.options);
   fillOptions();
   setMode(location.hash.slice(1));
+  $("version").textContent = `Version ${chrome.runtime.getManifest().version}`;
+  // Just reloaded into a newer version (see checkForUpdate in background.js).
+  const { updated } = await chrome.storage.local.get("updated");
+  if (updated) { say(`Updated from version ${updated.from} to ${updated.to}.`, "ok"); chrome.storage.local.remove("updated"); }
 })();

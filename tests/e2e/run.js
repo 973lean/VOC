@@ -203,34 +203,68 @@ function cert() {
   check(rd.comments.has("t1_c3c") && rd.comments.has("t1_h149") && core.openGaps(rd).missing === 0, "Reddit hidden comments and continue-thread loaded, none missing");
   check(!("extra_field" in rd.comments.get("t1_c1")), "Reddit data is trimmed to the fields the CSV uses");
 
-  // Downloads: a platform's page downloads its CSV; Universal downloads one per platform.
+  // Downloads: a platform's page downloads its CSV under the name typed at the top; Universal uses the name as a
+  // prefix and downloads one CSV per platform. The row count is on the button.
   const dl = path.join(OUT, "downloads");
   await app.goto(`chrome-extension://${extId}/app.html#amazon`);
   await sleep(1000);
+  check(await app.$eval("#fileName", e => e.placeholder) === `amazon_${new Date().toISOString().slice(0, 10)}`, "the file name field shows the default name");
+  await app.type("#fileName", "Face creams: Oct/Nov.csv");
   await app.click("#previewBox summary");
   await sleep(400);
   await app.screenshot({ path: path.join(OUT, "app-amazon-done.png"), fullPage: true });
   check(await app.$eval("#summary", e => e.textContent) === "4 products, 251 rows", "Amazon page download summary");
-  check(await app.$eval("#download", e => e.textContent) === "Download CSV", "a platform page downloads one CSV");
+  check(await app.$eval("#download", e => e.textContent) === "Download CSV · 251 rows", "the button shows the row count");
+  check(await app.evaluate(() => document.querySelectorAll("#list li[data-s]").length) === 4, "typing a name doesn't add links");
+  await app.click("#download");
+  const named = path.join(dl, "Face creams- Oct-Nov.csv");
+  for (let i = 0; i < 40 && !fs.existsSync(named); i++) await sleep(250);
+  check(fs.existsSync(named) && parseCsv(fs.readFileSync(named, "utf8")).length - 1 === 251, `the Amazon CSV is saved under the typed name: ${fs.readdirSync(dl).join(", ")}`);
+  await app.reload();
+  await sleep(800);
+  check(await app.$eval("#fileName", e => e.value) === "Face creams: Oct/Nov.csv", "the typed name is remembered for that page");
+
   await app.goto(`chrome-extension://${extId}/app.html#all`);
   await sleep(1200);
+  check(await app.$eval("#fileName", e => e.value) === "", "Universal keeps its own name");
+  await app.type("#fileName", "skincare");
+  await sleep(200);
   await app.screenshot({ path: path.join(OUT, "universal-done.png"), fullPage: true });
-  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs", "Universal downloads 5 CSVs");
+  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs · 898 rows", "Universal downloads 5 CSVs, total rows on the button");
   await app.click("#download");
-  const date = new Date().toISOString().slice(0, 10);
-  for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.endsWith(".csv")).length < 5; i++) await sleep(250);
+  for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length < 5; i++) await sleep(250);
   await sleep(500);
   for (const p of core.PLATFORMS) {
-    const name = `${p}_${date}.csv`;
+    const name = `skincare_${p}.csv`;
     if (!fs.existsSync(path.join(dl, name))) { check(false, `${name} downloaded`); continue; }
     const table = parseCsv(fs.readFileSync(path.join(dl, name), "utf8"));
     const want = Object.entries(expect).filter(([id]) => byLabel[id]?.platform === p).reduce((a, [, n]) => a + n, 0);
     check(table[0].join() === core.COLUMN_SETS[p].lean.join() && table.length - 1 >= want, `${name}: Lean header matches the original tool, ${table.length - 1} rows for ${want} items`);
   }
-  check(fs.readdirSync(dl).filter(f => f.endsWith(".csv")).length === 5, "5 separate CSVs, one per platform");
+  check(fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length === 5, "5 separate CSVs, one per platform, named with the prefix");
   await app.goto(`chrome-extension://${extId}/app.html`);
   await sleep(600);
   await app.screenshot({ path: path.join(OUT, "menu-done.png"), fullPage: true });
+
+  // Right-click menu. Chrome's own menu can't be clicked from a test, so the handler is called with what Chrome passes.
+  const worker = await (await browser.waitForTarget(t => t.type() === "service_worker" && t.url().endsWith("background.js"))).worker();
+  const search = await browser.newPage();
+  await search.goto("https://www.reddit.com/search/?q=incontinence");
+  const tabId = await app.evaluate(async () => (await chrome.tabs.query({ url: "https://www.reddit.com/search/*" }))[0].id);
+  let menu = await worker.evaluate(id => onMenu({ menuItemId: "ctc-all", pageUrl: "https://www.reddit.com/search/?q=incontinence" }, { id }), tabId);
+  check(JSON.stringify(menu.by) === '{"reddit":3}', `Add all on a Reddit search page adds the 3 threads only: ${JSON.stringify(menu)}`);
+  let badge = await worker.evaluate(() => chrome.action.getBadgeText({}));
+  check(badge === "+3", `the toolbar icon shows +3: "${badge}"`);
+  menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.reddit.com/r/olddogs/comments/ser002/slug/" }, {}));
+  check(JSON.stringify(menu.dupes) === '{"reddit":1}' && !Object.keys(menu.by).length, "Add link skips a thread already in the list");
+  menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.amazon.com.au/dp/B0MENU0001" }, {}));
+  check(JSON.stringify(menu.by) === '{"amazon":1}', "Add link files an Amazon link under Amazon");
+  menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.reddit.com/r/olddogs/" }, {}));
+  check(!Object.keys(menu.by).length, "a subreddit link isn't added");
+  await search.close();
+  await app.goto(`chrome-extension://${extId}/app.html#reddit`);
+  await sleep(600);
+  check((await app.$$eval("#list li[data-s] .title", l => l.map(e => e.textContent))).filter(t => /comments\/ser00/.test(t)).length === 3, "the added threads show on the Reddit page");
 
   await browser.close();
   server.close();

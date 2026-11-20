@@ -7,7 +7,10 @@ Paste links from Reddit, YouTube, Amazon, TikTok and Trustpilot → **Grab all**
 2. **Load unpacked** → choose the `extension` folder.
 3. Click the toolbar icon to open the app. Be logged in to Amazon (required), and ideally TikTok and Reddit, in this browser.
 
-Update: replace the folder, then click **Reload** on the extension card. Grabbed data is kept.
+**Updates:** the extension checks its folder every minute and reloads itself when the files there are a newer version
+(bump `version` in `extension/manifest.json` with each change), once nothing is being grabbed. To pull new versions
+from GitHub automatically, run once: `powershell -ExecutionPolicy Bypass -File toolsuto-update.ps1` (add `-Remove` to
+turn it off). Grabbed data is kept across updates.
 
 ## Use
 - **Menu**: **Universal** (every platform at once) or one platform on its own. Pasting a list on the menu opens Universal.
@@ -18,7 +21,12 @@ Update: replace the folder, then click **Reload** on the extension card. Grabbed
 - Platforms run side by side and each finishes, stops or waits for a login on its own. Amazon, TikTok, Trustpilot and
   Reddit open in a separate *worker window* logged in as you; YouTube uses the API. Closing the page doesn't stop a run.
   If a site wants a login or CAPTCHA, that platform pauses: deal with it in the worker window, then **Resume**.
-- CSVs: `<platform>_<date>.csv`, Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`.
+- **Right-click** any supported link and choose **Add link to Comments to CSV**, or on any page **Add all supported
+  links on this page** (on a Reddit search page that adds every thread, skipping subreddit and user links). The toolbar
+  icon briefly shows how many were added.
+- CSVs: Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`. Type a **File name** at the top of the page
+  (used as-is on a platform's page, as a prefix in Universal: `skincare_reddit.csv`); blank gives
+  `<platform>_<date>.csv`. The Download button shows how many rows the CSV will have.
 - Prepare for AI (filtering for an LLM chat) is parked in `parked/prepare-for-ai/`; see its README to bring it back.
 
 ## Layout
@@ -32,6 +40,7 @@ Update: replace the folder, then click **Reload** on the extension card. Grabbed
 npm install
 npm test            # unit tests (shared code)
 npm run test:e2e    # loads the extension in Chrome for Testing against local mock sites (add -- --headed to watch)
+npm run test:update # the self-update: raises the version on disk and checks it reloads
 ```
 
 ## Known risks

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test tests/unit.test.js",
     "test:e2e": "node tests/e2e/run.js",
+    "test:update": "node tests/e2e/update.js",
     "icons": "node tools/make-icons.js"
   },
   "devDependencies": {
