@@ -24,6 +24,8 @@ turn it off). Grabbed data is kept across updates.
 - **Right-click** any supported link and choose **Add link to Comments to CSV**, or on any page **Add all supported
   links on this page** (on a Reddit search page that adds every thread, skipping subreddit and user links). The toolbar
   icon briefly shows how many were added.
+- **Reddit comment counts before grabbing**: added threads show their title and comment count straight away
+  ("~157 comments · waiting"), and the Reddit page shows the total ("Reddit reports about 1,234 comments in 12 threads").
 - CSVs: Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`. Type a **File name** at the top of the page
   (used as-is on a platform's page, as a prefix in Universal: `skincare_reddit.csv`); blank gives
   `<platform>_<date>.csv`. The Download button shows how many rows the CSV will have.

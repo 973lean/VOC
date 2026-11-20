@@ -32,6 +32,7 @@ const ready = (async () => {
   if (run.platforms.length) startLanes();
   else closeWorkers();
   checkForUpdate();
+  if (jobs.some(j => j.platform === "reddit" && j.id && !j.counted && !j.items)) countReddit();
 })();
 
 let saveTimer = null;
@@ -100,6 +101,9 @@ async function handle(msg) {
       return {};
     }
     case "showWorker": return showWorker();
+    case "count":
+      for (const j of jobs) if (j.platform === "reddit" && !j.items && !active.has(j)) j.counted = false;
+      return countReddit();
   }
   return { error: "Unknown command" };
 }
@@ -129,6 +133,7 @@ function addLinks(text) {
     by[link.platform] = (by[link.platform] || 0) + 1;
   }
   saveJobs(true);
+  if (by.reddit) countReddit();
   return { by, dupes };
 }
 
@@ -392,6 +397,7 @@ async function resolveShort(job, ctx) {
   Object.assign(job, { key: link.key, id: link.id, url: link.url, label: link.label, host: hostOf(link) || job.host,
     user: link.platform === "tiktok" ? tiktokLink(link.raw)?.user || "" : "" });
   saveJobs(true);
+  if (job.platform === "reddit") countReddit();
 }
 
 // ---------- engines, one per platform ----------
@@ -552,6 +558,36 @@ chrome.runtime.onInstalled.addListener(async d => {
   const { updated } = await chrome.storage.local.get("updated");
   if (updated && updated.reopen) chrome.tabs.create({ url: updated.reopen, active: false });
 });
+
+// ---------- Reddit comment counts before grabbing ----------
+
+// Asks Reddit for the title and comment count of every thread not counted yet, 100 threads per request, so each
+// waiting thread (and the Reddit page's total) shows how many comments it has before it's grabbed.
+let counting = null;
+function countReddit() {
+  if (!counting) counting = (async () => {
+    try {
+      for (;;) {
+        const todo = jobs.filter(j => j.platform === "reddit" && j.id && !j.counted && !j.items).slice(0, 100);
+        if (!todo.length) break;
+        let found = new Map(), error = "";
+        try {
+          const res = await fetch(`https://www.reddit.com/by_id/${todo.map(j => "t3_" + j.id).join(",")}.json?raw_json=1`, { credentials: "include", headers: { Accept: "application/json" } });
+          if (!res.ok) throw new Error(res.status === 429 ? "Reddit is limiting requests" : `Reddit answered ${res.status}`);
+          const body = await res.json();
+          found = new Map(((body.data && body.data.children) || []).map(c => [c.data.id, c.data]));
+        } catch (e) { error = /limiting|answered/.test(e.message) ? e.message : "Couldn't reach Reddit"; }
+        for (const j of todo) {
+          const d = found.get(j.id);
+          if (d) patchJob(j, { counted: true, countError: "", total: d.num_comments ?? "", title: j.title || d.title || "" });
+          else patchJob(j, { counted: true, countError: error || "Thread not found (deleted, or a wrong link)" });
+        }
+        await sleep(500);
+      }
+    } finally { counting = null; saveJobs(true); }
+  })();
+  return counting.then(() => ({}));
+}
 
 // ---------- right-click menu ----------
 

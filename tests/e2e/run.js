@@ -110,6 +110,13 @@ function cert() {
   await app.screenshot({ path: path.join(OUT, "universal.png"), fullPage: true });
   await app.click("#settings summary");
 
+  // Reddit threads show their comment count before they're grabbed.
+  await sleep(800);
+  const rowText = await app.evaluate(() => [...document.querySelectorAll("#list li")].map(li => li.textContent));
+  check(rowText.some(t => /Which face cream actually works for dry skin\?~157 comments · waiting/.test(t)), "a waiting Reddit thread shows its title and ~157 comments before grabbing");
+  check((await app.$eval("#list .group[data-p=reddit] .ghead .count", e => e.textContent)) === "2 links · ~157 comments", "Universal's Reddit heading shows the total");
+  check((await app.$eval("#redditCountText", e => e.textContent)) === "Reddit reports about 157 comments in 1 thread. 1 share link is counted once grabbed.", `the total before grabbing: "${await app.$eval("#redditCountText", e => e.textContent)}"`);
+
   // A single platform's page shows only that platform.
   await app.click("#back");
   await app.click('.choice[data-mode="amazon"]');
@@ -264,7 +271,11 @@ function cert() {
   await search.close();
   await app.goto(`chrome-extension://${extId}/app.html#reddit`);
   await sleep(600);
-  check((await app.$$eval("#list li[data-s] .title", l => l.map(e => e.textContent))).filter(t => /comments\/ser00/.test(t)).length === 3, "the added threads show on the Reddit page");
+  await sleep(800);
+  const added = await app.evaluate(() => [...document.querySelectorAll("#list li")].map(li => li.textContent));
+  check(["Can anything be done for daily incontinence?~51 comments · waiting", "Sleep deprivation, a caregiver's take~46 comments · waiting", "Is it cruel to take his bed away?~168 comments · waiting"].every(t => added.some(a => a.startsWith(t))), "the added threads show on the Reddit page with their titles and comment counts");
+  check((await app.$eval("#redditCountText", e => e.textContent)).startsWith("Reddit reports about 424 comments in 5 threads."), `the Reddit total counts grabbed and waiting threads: "${await app.$eval("#redditCountText", e => e.textContent)}"`);
+  await app.screenshot({ path: path.join(OUT, "reddit-counts.png"), fullPage: true });
 
   await browser.close();
   server.close();

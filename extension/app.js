@@ -102,12 +102,14 @@ const pageOf = j => {
 
 function jobRow(j) {
   const s = j.status;
-  const count = j.items ? plural(j.items, ITEM_NOUN[j.platform]) + (j.total !== "" && j.total != null ? ` / ~${Number(j.total).toLocaleString()}` : "")
-    : s === "waiting" ? "waiting" : "";
+  const known = j.total !== "" && j.total != null;
+  const count = j.items ? plural(j.items, ITEM_NOUN[j.platform]) + (known ? ` / ~${Number(j.total).toLocaleString()}` : "")
+    : known && j.platform === "reddit" ? `~${plural(Number(j.total), "comment")}` + (s === "waiting" ? " · waiting" : "")
+    : s === "waiting" ? (j.platform === "reddit" && j.id && !j.counted ? "counting…" : "waiting") : "";
   const line = s === "running" ? j.progress
     : s === "failed" || s === "login" ? j.error
     : s === "partial" ? `Stopped early${j.note ? ` (${j.note})` : ""}; Grab all carries on`
-    : s === "waiting" ? j.error
+    : s === "waiting" ? j.error || (j.platform === "reddit" && j.countError ? `Couldn't count the comments: ${j.countError}` : "")
     : j.note;
   const again = (s === "done" || s === "failed" || s === "partial") && !isOn(j.platform)
     ? `<button class="x" data-regrab="${esc(j.key)}" title="Grab again" aria-label="Grab again">&#8635;</button>` : "";
@@ -129,13 +131,30 @@ function renderList() {
   $("list").innerHTML = PLATFORMS.filter(p => list.some(j => j.platform === p)).map(p => {
     const group = mine(p), done = group.filter(j => j.status === "done").length;
     return `<div class="group" data-p="${p}"><div class="ghead"><span class="ico">${icon(p)}</span><span class="name">${NAMES[p]}</span>` +
-      `<span class="count">${plural(group.length, "link")}${done ? ` · ${done} done` : ""}</span></div>` +
+      `<span class="count">${plural(group.length, "link")}${done ? ` · ${done} done` : ""}${p === "reddit" ? redditTotal().short : ""}</span></div>` +
       `<ul class="list">${group.map(jobRow).join("")}</ul></div>`;
   }).join("");
 }
 
+// The Reddit threads' comment counts, as Reddit reports them before grabbing (actual counts once grabbed).
+function redditTotal() {
+  const threads = mine("reddit"), counted = threads.filter(j => j.total !== "" && j.total != null);
+  const sum = counted.reduce((n, j) => n + Number(j.total), 0), pending = threads.filter(j => j.id && !j.counted && !j.items).length;
+  const share = threads.filter(j => !j.id).length, missing = threads.length - counted.length - pending - share;
+  if (!threads.length) return { line: "", short: "" };
+  return {
+    short: counted.length ? ` · ~${plural(sum, "comment")}` : "",
+    line: (counted.length ? `Reddit reports about ${plural(sum, "comment")} in ${plural(counted.length, "thread")}.` : "") +
+      (pending ? ` Counting ${plural(pending, "thread")}…` : "") + (missing ? ` ${plural(missing, "thread")} couldn't be counted.` : "") +
+      (share ? ` ${share === 1 ? "1 share link is" : `${share} share links are`} counted once grabbed.` : ""),
+  };
+}
+
 function renderView() {
   renderList();
+  const rt = redditTotal();
+  $("redditCount").hidden = !rt.line || !scope().includes("reddit");
+  $("redditCountText").textContent = rt.line.trim();
   const list = mine(), n = s => list.filter(j => j.status === s).length, ps = scope();
   const running = ps.filter(isOn), waiting = ps.filter(waitsLogin);
   // Links that Grab all would start: waiting ones on platforms that aren't grabbing already.
@@ -338,6 +357,7 @@ $("grab").addEventListener("click", async () => {
 $("bannerResume").addEventListener("click", async () => { for (const p of scope().filter(waitsLogin)) await send({ cmd: "start", platform: p }); });
 $("stop").addEventListener("click", async () => { for (const p of scope().filter(isOn)) await send({ cmd: "stop", platform: p }); });
 $("retry").addEventListener("click", async () => { for (const p of scope()) if (mine(p).some(j => j.status === "failed")) await send({ cmd: "retry", platform: p }); });
+$("recount").addEventListener("click", async () => { say("Counting the Reddit threads' comments…"); await send({ cmd: "count" }); say("Comment counts updated.", "ok"); });
 $("showWorker").addEventListener("click", async () => { const r = await send({ cmd: "showWorker" }); if (r.error) say(r.error, "err"); });
 // Opens the page that asked for a login in a normal tab, so you log in with your own browser (the worker window has
 // moved on, or closed). Amazon's reviews page sends you to its sign-in page and back.
