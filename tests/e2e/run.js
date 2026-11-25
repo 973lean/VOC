@@ -110,12 +110,11 @@ function cert() {
   await app.screenshot({ path: path.join(OUT, "universal.png"), fullPage: true });
   await app.click("#settings summary");
 
-  // Reddit threads show their comment count before they're grabbed.
+  // Reddit threads aren't counted before grabbing: they just wait, with no count or error.
   await sleep(800);
-  const rowText = await app.evaluate(() => [...document.querySelectorAll("#list li")].map(li => li.textContent));
-  check(rowText.some(t => /Which face cream actually works for dry skin\?~157 comments · waiting/.test(t)), "a waiting Reddit thread shows its title and ~157 comments before grabbing");
-  check((await app.$eval("#list .group[data-p=reddit] .ghead .count", e => e.textContent)) === "2 links · ~157 comments", "Universal's Reddit heading shows the total");
-  check((await app.$eval("#redditCountText", e => e.textContent)) === "Reddit reports about 157 comments in 1 thread. 1 share link is counted once grabbed.", `the total before grabbing: "${await app.$eval("#redditCountText", e => e.textContent)}"`);
+  const rowText = await app.evaluate(() => [...document.querySelectorAll("#list .group[data-p=reddit] li")].map(li => li.querySelector(".count").textContent + "|" + (li.querySelector(".say")?.textContent || "")));
+  check(rowText.length === 2 && rowText.every(t => t === "waiting|"), `waiting Reddit threads show no count: ${JSON.stringify(rowText)}`);
+  check((await app.$eval("#list .group[data-p=reddit] .ghead .count", e => e.textContent)) === "2 links", "Universal's Reddit heading shows no comment total");
 
   // A single platform's page shows only that platform.
   await app.click("#back");
@@ -273,9 +272,8 @@ function cert() {
   await sleep(600);
   await sleep(800);
   const added = await app.evaluate(() => [...document.querySelectorAll("#list li")].map(li => li.textContent));
-  check(["Can anything be done for daily incontinence?~51 comments · waiting", "Sleep deprivation, a caregiver's take~46 comments · waiting", "Is it cruel to take his bed away?~168 comments · waiting"].every(t => added.some(a => a.startsWith(t))), "the added threads show on the Reddit page with their titles and comment counts");
-  check((await app.$eval("#redditCountText", e => e.textContent)).startsWith("Reddit reports about 424 comments in 5 threads."), `the Reddit total counts grabbed and waiting threads: "${await app.$eval("#redditCountText", e => e.textContent)}"`);
-  await app.screenshot({ path: path.join(OUT, "reddit-counts.png"), fullPage: true });
+  check(added.length === 5 && !added.some(t => /count/i.test(t)), `the added threads show on the Reddit page without counts: ${JSON.stringify(added)}`);
+  await app.screenshot({ path: path.join(OUT, "reddit-added.png"), fullPage: true });
 
   await browser.close();
   server.close();

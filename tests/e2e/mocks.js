@@ -127,12 +127,6 @@ function reddit(u, res) {
     const ids = (u.searchParams.get("children") || "").split(",");
     return json(res, { json: { errors: [], data: { things: ids.filter(id => HIDDEN.includes(id)).map(id => rc(id, "t3_abc123", `Hidden comment ${id}: this cream made my skin feel tight by lunchtime`, 1)) } } });
   }
-  if (u.pathname.startsWith("/by_id/")) {
-    // Titles and comment counts for many threads at once, as the extension asks before grabbing.
-    const known = { abc123: [POST_ABC.data.title, 157], ser001: ["Can anything be done for daily incontinence?", 51], ser002: ["Sleep deprivation, a caregiver's take", 46], ser003: ["Is it cruel to take his bed away?", 168] };
-    const ids = u.pathname.slice(7).replace(/\.json$/, "").split(",").map(x => x.replace(/^t3_/, ""));
-    return json(res, { kind: "Listing", data: { children: ids.filter(id => known[id]).map(id => ({ kind: "t3", data: { id, name: "t3_" + id, title: known[id][0], num_comments: known[id][1] } })) } });
-  }
   if (u.pathname === "/search/") {
     // A search results page: each thread has a title link and a comments link, among subreddit and user links.
     const threads = [["ser001", "OldManDog", "Can anything be done for daily incontinence?"], ["ser002", "olddogs", "Sleep deprivation, a caregiver's take"], ["ser003", "seniordogs", "Is it cruel to take his bed away?"]];
