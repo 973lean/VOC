@@ -47,7 +47,7 @@
           <li>Or type a link and press <kbd>Enter</kbd></li>
           <li>Duplicates are skipped; &times; removes a link and what it grabbed</li>
           <li data-show="all">Any mix of platforms: each link is filed under its own platform</li>
-          <li data-show="reddit youtube amazon tiktok trustpilot">Links for another platform go to that platform's list</li>
+          <li data-show="reddit youtube amazon tiktok trustpilot ulta">Links for another platform go to that platform's list</li>
         </ul>
         <b>Link types</b>
         <ul data-show="reddit all"><li>Reddit thread links, <code>redd.it</code> links and share links (<code>/s/</code>)</li></ul>
@@ -55,6 +55,7 @@
         <ul data-show="amazon all"><li>Amazon product or reviews links from any store (.com, .com.au, .co.uk ...), and <code>amzn.to</code> / <code>a.co</code></li></ul>
         <ul data-show="tiktok all"><li>TikTok video links like <code>tiktok.com/@user/video/…</code>, and <code>vm.tiktok.com</code></li></ul>
         <ul data-show="trustpilot all"><li>Trustpilot company pages like <code>trustpilot.com/review/example.com</code>, from any country site</li></ul>
+        <ul data-show="ulta all"><li>Ulta product pages like <code>ulta.com/p/…-pimprod2001234</code></li></ul>
       </span></span></h2>
       <input id="bar" type="text" autocomplete="off" spellcheck="false">
       <div id="list"></div>
@@ -66,9 +67,9 @@
         <ul>
           <li><b>Grab all</b> works through every waiting link<span data-show="all"> on every platform</span>; you can walk away</li>
           <li data-show="youtube all">YouTube uses the API: about 1 of your 10,000 free daily units per 100 comments</li>
-          <li data-show="reddit amazon tiktok trustpilot all">Reddit, Amazon, TikTok and Trustpilot pages open in a separate <b>worker window</b>, logged in as you</li>
+          <li data-show="reddit amazon tiktok trustpilot ulta all">Reddit, Amazon, TikTok, Trustpilot and Ulta pages open in a separate <b>worker window</b>, logged in as you</li>
           <li>Closing this page doesn't stop it</li>
-          <li data-show="reddit amazon tiktok trustpilot all">If a site asks you to log in, only that platform pauses: use <b>Open sign-in page</b>, log in, then <b>Resume</b></li>
+          <li data-show="reddit amazon tiktok trustpilot ulta all">If a site asks you to log in, only that platform pauses: use <b>Open sign-in page</b>, log in, then <b>Resume</b></li>
         </ul>
         <b>Good to know</b>
         <ul>
@@ -78,7 +79,8 @@
           <li data-show="tiktok all">TikTok: best logged in; if TikTok blocks its comment feed, it scrolls the comments instead (slower)</li>
           <li data-show="reddit all">Reddit: best logged in; hidden "more replies" comments are loaded too</li>
           <li data-show="trustpilot all">Trustpilot: works logged out; if it asks you to log in for more, log in and Resume</li>
-          <li data-show="reddit amazon tiktok trustpilot all">Keep volumes modest: scraping is against these sites' terms</li>
+          <li data-show="ulta all">Ulta: works logged out; reads the reviews the product page loads, newest first</li>
+          <li data-show="reddit amazon tiktok trustpilot ulta all">Keep volumes modest: scraping is against these sites' terms</li>
         </ul>
       </span></span></h2>
       <div class="row">
@@ -113,6 +115,13 @@
               <div class="row"><input class="field num" type="number" min="1" step="20" placeholder="All" data-opt="trustpilot.per"><span class="muted">reviews; blank for all</span></div>
             </div>
           </div>
+          <div class="psettings" data-show="ulta all">
+            <p class="ptitle" data-show="all">Ulta</p>
+            <div class="grid">
+              <span class="lab">Reviews</span>
+              <div class="row"><input class="field num" type="number" min="1" step="100" placeholder="All" data-opt="ulta.max"><span class="muted">per product, newest first; blank for all</span></div>
+            </div>
+          </div>
           <div class="psettings" data-show="tiktok all">
             <p class="ptitle" data-show="all">TikTok</p>
             <div class="grid">
@@ -138,7 +147,7 @@
               <input class="field wide" type="text" spellcheck="false" autocomplete="off" placeholder="Built-in key" data-opt="youtube.key">
             </div>
           </div>
-          <div class="psettings" data-show="reddit amazon tiktok trustpilot all">
+          <div class="psettings" data-show="reddit amazon tiktok trustpilot ulta all">
             <p class="ptitle">Worker window <span class="muted" style="font-weight:400">(shared by all platforms)</span></p>
             <div class="grid">
               <span class="lab">Windows at once</span>
@@ -163,7 +172,7 @@
       <h2>Download<span class="info" tabindex="0" aria-label="About the CSV">i<span class="tip" role="tooltip">
         <b>Lean</b> (best for AI)
         <ul>
-          <li>One row per <span data-show="reddit">post, comment or reply</span><span data-show="youtube tiktok">video, comment or reply</span><span data-show="amazon">product or review</span><span data-show="trustpilot">company, review or company reply</span><span data-show="all">post, video, product or company, and per comment, review or reply</span>; one Text column</li>
+          <li>One row per <span data-show="reddit">post, comment or reply</span><span data-show="youtube tiktok">video, comment or reply</span><span data-show="amazon">product or review</span><span data-show="trustpilot">company, review or company reply</span><span data-show="ulta">product, review or brand reply</span><span data-show="all">post, video, product or company, and per comment, review or reply</span>; one Text column</li>
           <li>IDs are the site's own; links go straight to the comment or review where the site has one</li>
         </ul>
         <b>Wide</b>
@@ -184,7 +193,7 @@
         <label class="check" id="repeatLabel"><input type="checkbox" id="repeat"> Repeat parents</label>
         <span class="muted" id="summary"></span>
       </div>
-      <details class="panel sub" id="previewBox" data-show="reddit youtube amazon tiktok trustpilot">
+      <details class="panel sub" id="previewBox" data-show="reddit youtube amazon tiktok trustpilot ulta">
         <summary>Preview</summary>
         <div class="body">
           <div class="scroll" id="preview"></div>

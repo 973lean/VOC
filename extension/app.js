@@ -17,6 +17,7 @@ const ICONS = {
   amazon: '<path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/>',
   tiktok: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/>',
   trustpilot: '<path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.6"/>',
+  ulta: '<rect x="9" y="2" width="6" height="7" rx="1"/><rect x="7" y="9" width="10" height="13" rx="2"/>',
 };
 const DESCS = {
   all: "Paste links from any mix of platforms, grab them all in one go, and download a CSV for each platform.",
@@ -25,6 +26,7 @@ const DESCS = {
   amazon: "Product reviews by star rating, up to 100 per star.",
   tiktok: "Video comments and replies.",
   trustpilot: "Company reviews and the company's replies.",
+  ulta: "Product reviews with ratings, pros and cons, and brand replies.",
 };
 const icon = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[p]}</svg>`;
 
@@ -64,7 +66,7 @@ function setMode(m, quiet) {
   $("view").hidden = !mode;
   if (!quiet) say("");
   if (mode) {
-    $("bar").placeholder = mode === ALL ? "Paste links from Reddit, YouTube, Amazon, TikTok or Trustpilot" : `Paste ${NAMES[mode]} links`;
+    $("bar").placeholder = mode === ALL ? "Paste links from Reddit, YouTube, Amazon, TikTok, Trustpilot or Ulta" : `Paste ${NAMES[mode]} links`;
     $("settingsTitle").textContent = mode === ALL ? "Settings for every platform" : `${NAMES[mode]} settings`;
     $("settings").open = recall("settingsOpen:" + mode) === "1";
     $("layout").value = recall("layout:" + mode) || "lean";
@@ -310,7 +312,7 @@ async function addLinks(text) {
   const r = await send({ cmd: "add", text });
   if (r.error) return say(r.error, "err");
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0), added = sum(r.by), dupes = sum(r.dupes);
-  if (!added && !dupes) return say(mode && mode !== ALL ? `No ${NAMES[mode]} links found in that.` : "No Reddit, YouTube, Amazon, TikTok or Trustpilot links found in that.", "err");
+  if (!added && !dupes) return say(mode && mode !== ALL ? `No ${NAMES[mode]} links found in that.` : "No Reddit, YouTube, Amazon, TikTok, Trustpilot or Ulta links found in that.", "err");
   if (!mode) setMode(ALL, true);
   if (mode === ALL) {
     const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
@@ -378,7 +380,7 @@ $("clear").addEventListener("click", async () => {
 
 // ---------- live updates ----------
 
-const platformOfKey = k => k.startsWith("yt_") ? "youtube" : k.startsWith("amz_") ? "amazon" : k.startsWith("tt_") ? "tiktok" : k.startsWith("tp_") ? "trustpilot" : "reddit";
+const platformOfKey = k => k.startsWith("yt_") ? "youtube" : k.startsWith("amz_") ? "amazon" : k.startsWith("tt_") ? "tiktok" : k.startsWith("tp_") ? "trustpilot" : k.startsWith("ulta_") ? "ulta" : "reddit";
 let frame = 0, dlTimer = 0;
 const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
 chrome.storage.onChanged.addListener((ch, area) => {

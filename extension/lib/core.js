@@ -61,12 +61,25 @@ const TP_WIDE_COLUMNS = [
   "Verified", "Likes", "Country", "Language", "Author_reviews", "Company_reply", "Company_reply_time",
   "Company_url", "Depth", "Review_id", "Parent_id",
 ];
+// Ulta mirrors Trustpilot: Product for Company, Helpful for Likes, plus Recommends, the reviewer's Location, the
+// review's Details (Pros, Cons, Skin type ...), and the brand's reply.
+const ULTA_LEAN_COLUMNS = [
+  "ID", "Type", "Product_ID", "Parent_ID", "Depth", "Brand", "Author", "Verified", "Rating", "Helpful", "Total_reviews",
+  "Time", "Title", "Text", "Recommends", "Location", "Details", "Media", "Link",
+];
+const ULTA_WIDE_COLUMNS = [
+  "Brand", "Product_title", "Product_rating", "Total_reviews", "Product_image",
+  "Review_link", "Review_author", "Review_time", "Review_rating", "Review_title", "Review_text", "Review_image",
+  "Verified", "Helpful", "Not_helpful", "Recommends", "Location", "Details", "Syndicated_from", "Brand_reply", "Brand_reply_time",
+  "Product_url", "Depth", "Review_id", "Parent_id",
+];
 const COLUMN_SETS = {
   reddit: { lean: LEAN_COLUMNS, wide: WIDE_COLUMNS },
   youtube: { lean: YT_LEAN_COLUMNS, wide: YT_WIDE_COLUMNS },
   amazon: { lean: AMZ_LEAN_COLUMNS, wide: AMZ_WIDE_COLUMNS },
   tiktok: { lean: TT_LEAN_COLUMNS, wide: TT_WIDE_COLUMNS },
   trustpilot: { lean: TP_LEAN_COLUMNS, wide: TP_WIDE_COLUMNS },
+  ulta: { lean: ULTA_LEAN_COLUMNS, wide: ULTA_WIDE_COLUMNS },
 };
 
 // ---------- links ----------
@@ -92,6 +105,8 @@ function parseLink(token) {
   if (amz) return { key: "amz:" + amz.asin, id: amz.asin, platform: "amazon", raw: token, label: `${amz.host}/dp/${amz.asin}`, url: `https://www.${amz.host}/product-reviews/${amz.asin}/#ctc=${amz.asin}` };
   const tp = trustpilotLink(token);
   if (tp) return { key: "tp:" + tp.id, id: tp.id, platform: "trustpilot", raw: token, label: `trustpilot.com/review/${tp.id}`, url: `https://${tp.host}/review/${encodeURIComponent(tp.id)}#ctc=${encodeURIComponent(tp.id)}` };
+  const ul = ultaLink(token);
+  if (ul) return { key: "ulta:" + ul.id.toLowerCase(), id: ul.id, platform: "ulta", raw: token, label: `ulta.com/p/${ul.slug}`, url: `${ul.url}#ctc=${ul.id}` };
   const tt = tiktokLink(token);
   if (tt) return { key: "tt:" + tt.id, id: tt.id, platform: "tiktok", raw: token, label: `tiktok.com/@${tt.user}/video/${tt.id}`, url: `https://www.tiktok.com/@${tt.user}/video/${tt.id}#ctc=${tt.id}` };
   if (/^https?:\/\/(?:vm|vt)\.tiktok\.com\//i.test(token)) return { key: token, id: null, platform: "tiktok", raw: token, label: token, url: token };
@@ -112,7 +127,7 @@ function parseLink(token) {
 }
 
 // Where a link's grabbed data lives in the store.
-const storeKey = e => ({ youtube: "yt_", amazon: "amz_", tiktok: "tt_", trustpilot: "tp_" }[e.platform] || "t3_") + e.id;
+const storeKey = e => ({ youtube: "yt_", amazon: "amz_", tiktok: "tt_", trustpilot: "tp_", ulta: "ulta_" }[e.platform] || "t3_") + e.id;
 
 // ---------- reading thread JSON ----------
 
@@ -701,6 +716,82 @@ function tpWideRows(t, repeat) {
   return rows;
 }
 
+// ---------- Ulta ----------
+
+const ULTA_SOURCE = "comments-to-csv/ulta";
+
+// An Ulta product link -> { id, slug, url }, or null. The id is the product's own (pimprod…, xlsImpprod…), which is
+// also the id Ulta's review service (PowerReviews) files its reviews under.
+function ultaLink(token) {
+  const m = token.match(/(?:\/\/|^)(?:www\.|m\.)?ulta\.com\/(?:p\/([^\s?#]*?)-?((?:pim|xlsimp)prod\d+)(?![a-z0-9])|[^\s]*?[?&]productid=((?:pim|xlsimp)prod\d+))/i);
+  if (!m) return null;
+  const id = m[2] || m[3];
+  const slug = ((m[1] || "").replace(/-$/, "") || "product") + "-" + id;
+  return { id, slug, url: `https://www.ulta.com/p/${slug}` };
+}
+
+// Adds one grab to the store, merging with earlier grabs of the same product.
+function addUlta(store, data, keyOverride) {
+  if (!data || data.source !== ULTA_SOURCE || !Array.isArray(data.reviews)) throw new Error("That is not Ulta review data.");
+  const p = data.product || {};
+  const key = keyOverride || "ulta_" + (p.id || "unknown");
+  let t = store.get(key);
+  if (!t) store.set(key, t = { platform: "ulta", complete: true, reviews: new Map(), product: { id: p.id || "", title: "", url: "" } });
+  for (const f of ["title", "brand", "rating", "reviewCount", "recommended", "image", "url"]) if (p[f] !== "" && p[f] != null) t.product[f] = p[f];
+  let added = 0;
+  for (const r of data.reviews) {
+    if (!r.id || t.reviews.has(r.id)) continue;
+    t.reviews.set(r.id, r);
+    added++;
+  }
+  return { t, added };
+}
+
+const ultaUrl = p => p.url || (p.id ? `https://www.ulta.com/p/${p.id}` : "");
+const ultaTitle = p => [p.brand, p.title].filter(Boolean).join(" ") || p.id;
+
+function ultaLeanRows(t) {
+  const p = t.product, url = ultaUrl(p), rows = [];
+  rows.push({
+    ID: p.id, Type: "product", Product_ID: p.id, Parent_ID: "", Depth: 0, Brand: p.brand || "", Author: "", Verified: "",
+    Rating: p.rating ?? "", Helpful: "", Total_reviews: p.reviewCount ?? "", Time: "", Title: p.title || "", Text: "",
+    Recommends: p.recommended ?? "", Location: "", Details: "", Media: p.image || "", Link: url,
+  });
+  for (const r of t.reviews.values()) {
+    rows.push({
+      ID: r.id, Type: "review", Product_ID: p.id, Parent_ID: p.id, Depth: 1, Brand: p.brand || "", Author: r.author || "",
+      Verified: r.verified ? "yes" : "", Rating: r.rating ?? "", Helpful: r.helpful ?? "", Total_reviews: "", Time: tpWhen(r.published),
+      Title: r.title || "", Text: r.text || "", Recommends: r.recommends || "", Location: r.location || "", Details: r.details || "",
+      Media: (r.images || []).join("\n"), Link: r.link || url,
+    });
+    if (r.reply) rows.push({
+      ID: r.id + "-reply", Type: "reply", Product_ID: p.id, Parent_ID: r.id, Depth: 2, Brand: p.brand || "", Author: r.reply.author || p.brand || "",
+      Verified: "", Rating: "", Helpful: "", Total_reviews: "", Time: tpWhen(r.reply.time), Title: "", Text: r.reply.text || "",
+      Recommends: "", Location: "", Details: "", Media: "", Link: r.link || url,
+    });
+  }
+  return rows;
+}
+
+function ultaWideRows(t, repeat) {
+  const p = t.product, url = ultaUrl(p), rows = [];
+  const productId = { Brand: p.brand || "", Product_title: p.title || "" };
+  const productCells = { ...productId, Product_rating: p.rating ?? "", Total_reviews: p.reviewCount ?? "", Product_image: p.image || "", Product_url: url };
+  if (!repeat || t.reviews.size === 0) rows.push({ ...productCells, Review_link: url, Depth: 0, Review_id: p.id, Parent_id: "" });
+  for (const r of t.reviews.values()) {
+    rows.push({
+      ...(repeat ? productCells : productId),
+      Review_link: r.link || url, Review_author: r.author || "", Review_time: tpWhen(r.published), Review_rating: r.rating ?? "",
+      Review_title: r.title || "", Review_text: r.text || "", Review_image: (r.images || []).join("\n"), Verified: r.verified ? "yes" : "",
+      Helpful: r.helpful ?? "", Not_helpful: r.notHelpful ?? "", Recommends: r.recommends || "", Location: r.location || "",
+      Details: r.details || "", Syndicated_from: r.syndicated || "",
+      Brand_reply: r.reply ? r.reply.text : "", Brand_reply_time: r.reply ? tpWhen(r.reply.time) : "",
+      Depth: 1, Review_id: r.id, Parent_id: p.id,
+    });
+  }
+  return rows;
+}
+
 function toCsv(rows, COLUMNS) {
   const cell = v => { v = String(v ?? ""); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return "﻿" + [COLUMNS, ...rows.map(r => COLUMNS.map(c => r[c]))].map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
@@ -708,10 +799,10 @@ function toCsv(rows, COLUMNS) {
 
 // ---------- extension additions ----------
 
-const PLATFORMS = ["reddit", "youtube", "amazon", "tiktok", "trustpilot"];
-const NAMES = { reddit: "Reddit", youtube: "YouTube", amazon: "Amazon", tiktok: "TikTok", trustpilot: "Trustpilot" };
-const SUBJECT_NOUN = { reddit: "thread", youtube: "video", amazon: "product", tiktok: "video", trustpilot: "company" };
-const ITEM_NOUN = { reddit: "comment", youtube: "comment", amazon: "review", tiktok: "comment", trustpilot: "review" };
+const PLATFORMS = ["reddit", "youtube", "amazon", "tiktok", "trustpilot", "ulta"];
+const NAMES = { reddit: "Reddit", youtube: "YouTube", amazon: "Amazon", tiktok: "TikTok", trustpilot: "Trustpilot", ulta: "Ulta" };
+const SUBJECT_NOUN = { reddit: "thread", youtube: "video", amazon: "product", tiktok: "video", trustpilot: "company", ulta: "product" };
+const ITEM_NOUN = { reddit: "comment", youtube: "comment", amazon: "review", tiktok: "comment", trustpilot: "review", ulta: "review" };
 
 // Lean or Wide rows for one grabbed subject.
 function buildRows(platform, t, layout, repeat) {
@@ -721,6 +812,7 @@ function buildRows(platform, t, layout, repeat) {
     case "amazon": return lean ? amzLeanRows(t) : amzWideRows(t, repeat);
     case "tiktok": return lean ? ttLeanRows(t) : ttWideRows(t, repeat);
     case "trustpilot": return lean ? tpLeanRows(t) : tpWideRows(t, repeat);
+    case "ulta": return lean ? ultaLeanRows(t) : ultaWideRows(t, repeat);
     default: return lean ? leanRows(t) : threadRows(t, repeat);
   }
 }
@@ -744,6 +836,7 @@ function threadSummary(platform, t) {
     case "amazon": return { title: t.product.title || t.product.asin, items: t.reviews.size, total: t.product.ratingCount };
     case "tiktok": return { title: t.video.title, items: t.comments.size, total: t.video.commentCount };
     case "trustpilot": return { title: t.company.title, items: t.reviews.size, total: t.company.reviewCount };
+    case "ulta": return { title: ultaTitle(t.product), items: t.reviews.size, total: t.product.reviewCount };
     default: return { title: t.post.title || t.post.id, items: t.comments.size, total: t.post.num_comments, hidden: openGaps(t).missing };
   }
 }
@@ -772,7 +865,7 @@ const UNIFIED_COLUMNS = [
   "Platform", "Source_ID", "Source_title", "Community", "ID", "Type", "Parent_ID", "Depth", "Author", "Is_owner",
   "Rating", "Likes", "Replies", "Time", "Title", "Text", "Variant", "Country", "Verified", "Link",
 ];
-const LEAN_SUBJECT_ID = { reddit: "Post_ID", youtube: "Video_ID", amazon: "Product_ID", tiktok: "Video_ID", trustpilot: "Company_ID" };
+const LEAN_SUBJECT_ID = { reddit: "Post_ID", youtube: "Video_ID", amazon: "Product_ID", tiktok: "Video_ID", trustpilot: "Company_ID", ulta: "Product_ID" };
 
 function unifiedFromLean(platform, rows) {
   const sub = LEAN_SUBJECT_ID[platform], titles = {};
@@ -780,10 +873,10 @@ function unifiedFromLean(platform, rows) {
   for (const r of rows) if (isSubject(r)) titles[r[sub]] = r.Title || (r.Text || "").split("\n")[0].trim().slice(0, 100) || r.Company || r[sub];
   const community = r => ({
     reddit: r.Subreddit ? "r/" + r.Subreddit : "", youtube: r.Channel || "", tiktok: r.Creator ? "@" + r.Creator : "",
-    amazon: r.Store || "", trustpilot: r.Company_ID || "",
+    amazon: r.Store || "", trustpilot: r.Company_ID || "", ulta: r.Brand || "",
   }[platform]);
   return rows.map(r => {
-    const owner = platform === "trustpilot" ? r.Type === "reply"
+    const owner = platform === "trustpilot" || platform === "ulta" ? r.Type === "reply"
       : (platform === "youtube" || platform === "tiktok") && !isSubject(r) && r.Is_Creator === "yes";
     return {
       Platform: platform, Source_ID: r[sub] ?? "", Source_title: titles[r[sub]] || "", Community: community(r),
@@ -791,7 +884,7 @@ function unifiedFromLean(platform, rows) {
       Author: r.Author || r.Author_name || "", Is_owner: owner ? "yes" : "",
       Rating: r.Rating ?? "", Likes: r.Upvotes ?? r.Likes ?? r.Helpful ?? "", Replies: r.Replies ?? r.Total_ratings ?? r.Total_reviews ?? "",
       Time: r.Time ?? "", Title: isSubject(r) ? "" : r.Title ?? "", Text: r.Text ?? "",
-      Variant: r.Variant ?? "", Country: r.Country ?? "", Verified: r.Verified ?? "", Link: r.Link ?? "",
+      Variant: r.Variant ?? "", Country: r.Country ?? r.Location ?? "", Verified: r.Verified ?? "", Link: r.Link ?? "",
     };
   });
 }
@@ -800,6 +893,7 @@ if (typeof module !== "undefined") module.exports = {
   QUERY, EXCEL_CELL_LIMIT, COLUMN_SETS, youtubeId, amazonLink, parseLink, storeKey, walk, addThread, leanRows, threadRows,
   openGaps, YT_API_KEY, ytGet, ytFetchVideo, ytLeanRows, ytWideRows, AMZ_SOURCE, addAmazon, amzDate, amzLeanRows, amzWideRows,
   TT_SOURCE, tiktokLink, addTikTok, ttLeanRows, ttWideRows, TP_SOURCE, trustpilotLink, addTrustpilot, tpLeanRows, tpWideRows,
+  ULTA_SOURCE, ultaLink, addUlta, ultaLeanRows, ultaWideRows,
   toCsv, PLATFORMS, NAMES, SUBJECT_NOUN, ITEM_NOUN, buildRows, packThread, unpackThread, threadSummary, redditMissing,
   UNIFIED_COLUMNS, unifiedFromLean,
 };

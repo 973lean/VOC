@@ -6,8 +6,8 @@
   --bg:#f6f7f9; --surface:#ffffff; --sunken:#eff1f4; --ink:#15171c; --muted:#646a74; --faint:#9aa0a9;
   --line:#e4e6ea; --line-strong:#d2d5db;
   --ok:#13804a; --warn:#a15c07; --danger:#c42b1c;
-  --reddit:#ff4500; --youtube:#ff0000; --amazon:#ff9900; --tiktok:#fe2c55; --trustpilot:#00b67a;
-  --reddit-text:#c43700; --youtube-text:#cc0000; --amazon-text:#a35200; --tiktok-text:#d4173f; --trustpilot-text:#00744e;
+  --reddit:#ff4500; --youtube:#ff0000; --amazon:#ff9900; --tiktok:#fe2c55; --trustpilot:#00b67a; --ulta:#f26b3a;
+  --reddit-text:#c43700; --youtube-text:#cc0000; --amazon-text:#a35200; --tiktok-text:#d4173f; --trustpilot-text:#00744e; --ulta-text:#b8461b;
   --accent:var(--ink); --on-accent:#fff; --link:var(--ink);
   --font:"Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -18,7 +18,7 @@
     --bg:#111215; --surface:#191a1e; --sunken:#212328; --ink:#eceef1; --muted:#9aa0aa; --faint:#6b717b;
     --line:#2a2c32; --line-strong:#3a3d44;
     --ok:#3ccf7e; --warn:#f0b24a; --danger:#ff6b5e; --youtube:#ff3b3b;
-    --reddit-text:#ff7a47; --youtube-text:#ff6161; --amazon-text:#ffb547; --tiktok-text:#ff6688; --trustpilot-text:#3ddc97;
+    --reddit-text:#ff7a47; --youtube-text:#ff6161; --amazon-text:#ffb547; --tiktok-text:#ff6688; --trustpilot-text:#3ddc97; --ulta-text:#ff9a73;
     --on-accent:#111215;
     --shadow-pop:0 14px 36px rgba(0,0,0,.5), 0 0 0 1px var(--line);
   }
@@ -28,6 +28,7 @@
 [data-p="amazon"] { --c:var(--amazon); --ct:var(--amazon-text); }
 [data-p="tiktok"] { --c:var(--tiktok); --ct:var(--tiktok-text); }
 [data-p="trustpilot"] { --c:var(--trustpilot); --ct:var(--trustpilot-text); }
+[data-p="ulta"] { --c:var(--ulta); --ct:var(--ulta-text); }
 
 /* ---------- base ---------- */
 * { box-sizing:border-box; }
@@ -45,7 +46,7 @@ code { font:12.5px var(--mono); }
 
 /* The five platforms on the menu; the chosen platform's colour once you're in one. */
 .band { position:fixed; inset:0 0 auto; height:4px; z-index:20;
-  background:linear-gradient(90deg, var(--reddit) 0 20%, var(--youtube) 20% 40%, var(--amazon) 40% 60%, var(--tiktok) 60% 80%, var(--trustpilot) 80%); }
+  background:linear-gradient(90deg, var(--reddit) 0 16.66%, var(--youtube) 16.66% 33.33%, var(--amazon) 33.33% 50%, var(--tiktok) 50% 66.66%, var(--trustpilot) 66.66% 83.33%, var(--ulta) 83.33%); }
 .band::after { content:""; position:absolute; inset:0; background:var(--accent); opacity:0; transition:opacity .35s ease; }
 body:not([data-mode=""]):not([data-mode="all"]) .band::after { opacity:1; }
 
@@ -55,6 +56,7 @@ body[data-mode="youtube"] { --accent:var(--youtube); --link:var(--youtube-text);
 body[data-mode="amazon"] { --accent:var(--amazon); --link:var(--amazon-text); --on-accent:#1c1300; }
 body[data-mode="tiktok"] { --accent:var(--tiktok); --link:var(--tiktok-text); --on-accent:#fff; }
 body[data-mode="trustpilot"] { --accent:var(--trustpilot); --link:var(--trustpilot-text); --on-accent:#03261a; }
+body[data-mode="ulta"] { --accent:var(--ulta); --link:var(--ulta-text); --on-accent:#2a0d02; }
 /* Only what belongs to the current platform shows. */
 body[data-mode=""] [data-show],
 body[data-mode="reddit"] [data-show]:not([data-show~="reddit"]),
@@ -62,6 +64,7 @@ body[data-mode="youtube"] [data-show]:not([data-show~="youtube"]),
 body[data-mode="amazon"] [data-show]:not([data-show~="amazon"]),
 body[data-mode="tiktok"] [data-show]:not([data-show~="tiktok"]),
 body[data-mode="trustpilot"] [data-show]:not([data-show~="trustpilot"]),
+body[data-mode="ulta"] [data-show]:not([data-show~="ulta"]),
 body[data-mode="all"] [data-show]:not([data-show~="all"]) { display:none !important; }
 
 /* ---------- header ---------- */

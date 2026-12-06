@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Comments to CSV",
-  "version": "2.2.0",
-  "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs, and prepares them for AI analysis.",
+  "version": "2.3.0",
+  "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok, Trustpilot and Ulta into CSVs, and prepares them for AI analysis.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "downloads", "alarms", "contextMenus", "activeTab"],
   "host_permissions": [
@@ -10,6 +10,7 @@
     "https://www.googleapis.com/*",
     "https://*.tiktok.com/*",
     "https://*.trustpilot.com/*",
+    "https://*.ulta.com/*", "https://*.powerreviews.com/*",
     "https://*.amazon.com/*", "https://*.amazon.ca/*", "https://*.amazon.com.mx/*", "https://*.amazon.com.br/*",
     "https://*.amazon.co.uk/*", "https://*.amazon.ie/*", "https://*.amazon.de/*", "https://*.amazon.fr/*", "https://*.amazon.it/*",
     "https://*.amazon.es/*", "https://*.amazon.nl/*", "https://*.amazon.se/*", "https://*.amazon.pl/*", "https://*.amazon.com.be/*",

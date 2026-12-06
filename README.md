@@ -1,6 +1,6 @@
 # Comments to CSV (Chrome extension)
 
-Paste links from Reddit, YouTube, Amazon, TikTok and Trustpilot → **Grab all** → walk away → download a CSV per platform.
+Paste links from Reddit, YouTube, Amazon, TikTok, Trustpilot and Ulta → **Grab all** → walk away → download a CSV per platform.
 
 ## Install (Chrome or Edge)
 1. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**.
@@ -18,8 +18,8 @@ turn it off). Grabbed data is kept across updates.
   saves one CSV per platform. Settings for every platform sit in one collapsible row.
 - **A platform's page**: only that platform's links, its **Grab all** / **Stop** / **Retry failed**, its settings in a
   collapsible row, and its own CSV. Links for other platforms pasted here are filed under their own platform.
-- Platforms run side by side and each finishes, stops or waits for a login on its own. Amazon, TikTok, Trustpilot and
-  Reddit open in a separate *worker window* logged in as you; YouTube uses the API. Closing the page doesn't stop a run.
+- Platforms run side by side and each finishes, stops or waits for a login on its own. Amazon, TikTok, Trustpilot,
+  Ulta and Reddit open in a separate *worker window* logged in as you; YouTube uses the API. Closing the page doesn't stop a run.
   If a site wants a login or CAPTCHA, that platform pauses: deal with it in the worker window, then **Resume**.
 - **Right-click** any supported link and choose **Add link to Comments to CSV**, or on any page **Add all supported
   links on this page** (on a Reddit search page that adds every thread, skipping subreddit and user links). The toolbar
@@ -50,5 +50,8 @@ npm run test:update # the self-update: raises the version on disk and checks it 
   sites may need selector or endpoint tweaks on first use. Reddit hidden comments use `/api/morechildren` and fall back
   to per-comment pages if Reddit refuses.
 - TikTok's scroll fallback needs the worker window to render; if TikTok grabs come back short, keep it visible.
+- Ulta: reviews come from PowerReviews, read with the address Ulta's own review widget uses (seen when the page loads
+  its reviews, or found in the page's config). If Ulta changes how its page loads reviews, this is the part to check.
+  **Reviews** in Ulta's settings caps how many are read per product, newest first (default 1,000; blank for all).
 - Amazon caps lists at 100 reviews per star filter. Scraping is against these sites' terms: keep volumes modest.
 - The YouTube key is built in as a default (change it in Grab settings); anyone with a copy of the extension can use it.

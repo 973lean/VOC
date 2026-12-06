@@ -52,6 +52,15 @@ const trustpilotData = () => ({
   ],
 });
 
+const ultaData = () => ({
+  source: core.ULTA_SOURCE,
+  product: { id: "pimprod2001720", title: "Hydrating Facial Cleanser", brand: "CeraVe", rating: 4.7, reviewCount: 5000, recommended: "93%", url: "https://www.ulta.com/p/hydrating-facial-cleanser-pimprod2001720" },
+  reviews: [
+    { id: "301", author: "Jen", location: "Austin, TX", rating: 5, title: "Holy grail", text: "Gentle and doesn't strip my skin", helpful: 7, notHelpful: 1, published: "2025-03-01T12:00:00.000Z", verified: true, recommends: "yes", details: "Pros: Gentle, Hydrating | Skin type: Dry", images: ["https://images.example/a.jpg"], reply: { text: "So glad you love it, Jen!", time: "2025-03-02T12:00:00.000Z", author: "CeraVe" } },
+    { id: "302", author: "Sam", location: "", rating: 2, title: "Not for oily skin", text: "Left a film on my face", helpful: 0, notHelpful: 0, published: "2025-03-03T12:00:00.000Z", verified: false, recommends: "no", details: "", images: [], reply: null, syndicated: "cerave.com" },
+  ],
+});
+
 const addOne = (fn, data, key) => { const m = new Map(); fn(m, data, key); return m.get(key); };
 const unified = (platform, t) => core.unifiedFromLean(platform, core.buildRows(platform, t, "lean"));
 
@@ -76,6 +85,7 @@ test("packThread/unpackThread survive JSON and give the same rows", () => {
     ["amazon", addOne(core.addAmazon, amazonData(), "amz_B0TEST0001")],
     ["tiktok", addOne(core.addTikTok, tiktokData(), "tt_7300000000000000001")],
     ["trustpilot", addOne(core.addTrustpilot, trustpilotData(), "tp_example.com")],
+    ["ulta", addOne(core.addUlta, ultaData(), "ulta_pimprod2001720")],
   ]) {
     const back = core.unpackThread(JSON.parse(JSON.stringify(core.packThread(t))));
     for (const layout of ["lean", "wide"]) assert.deepEqual(core.buildRows(platform, back, layout, true), core.buildRows(platform, t, layout, true), platform + " " + layout);
@@ -103,6 +113,12 @@ test("unifiedFromLean maps every platform onto the combined columns", () => {
   const tp = unified("trustpilot", addOne(core.addTrustpilot, trustpilotData(), "tp_example.com"));
   assert.deepEqual(tp.map(r => r.Type), ["company", "review", "reply", "review"]);
   assert.equal(tp[2].Is_owner, "yes");
+  const ul = unified("ulta", addOne(core.addUlta, ultaData(), "ulta_pimprod2001720"));
+  assert.deepEqual(ul.map(r => r.Type), ["product", "review", "reply", "review"]);
+  assert.equal(ul[2].Is_owner, "yes");
+  assert.equal(ul[1].Community, "CeraVe");
+  assert.equal(ul[1].Likes, 7);
+  assert.equal(ul[1].Country, "Austin, TX");
   const rd = unified("reddit", core.addThread(new Map(), redditPage()));
   assert.equal(rd[0].Community, "r/skincare");
   assert.ok(rd.every(r => Object.keys(r).join() === core.UNIFIED_COLUMNS.join()));
@@ -125,4 +141,42 @@ test("engine functions are self-contained enough to be serialised", () => {
     assert.doesNotThrow(() => new Function("return (" + src + ")"), name);
     for (const outside of ["core.", "chrome.", "patchJob", "parseLink", "addThread"]) assert.ok(!src.includes(outside), `${name} uses ${outside}`);
   }
+});
+
+// ---------- Ulta ----------
+
+test("Ulta links parse from product pages, old addresses and any slug", () => {
+  const a = core.parseLink("https://www.ulta.com/p/hydrating-facial-cleanser-pimprod2001720?sku=2501234");
+  assert.equal(a.platform, "ulta");
+  assert.equal(a.id, "pimprod2001720");
+  assert.equal(a.key, "ulta:pimprod2001720");
+  assert.equal(a.url, "https://www.ulta.com/p/hydrating-facial-cleanser-pimprod2001720#ctc=pimprod2001720");
+  assert.equal(core.parseLink("ulta.com/p/the-one-xlsImpprod18731117").id, "xlsImpprod18731117");
+  assert.equal(core.parseLink("https://www.ulta.com/productDetail.jsp?productId=xlsImpprod3410039").id, "xlsImpprod3410039");
+  assert.equal(core.parseLink("https://www.ulta.com/p/pimprod2001720").key, a.key);
+  assert.equal(core.parseLink("https://www.ulta.com/brand/cerave"), null);
+  assert.equal(core.storeKey(a), "ulta_pimprod2001720");
+});
+
+test("Ulta grabs merge, and Lean/Wide rows carry the review, its details and the brand's reply", () => {
+  const store = new Map(), d = ultaData();
+  core.addUlta(store, { ...d, reviews: d.reviews.slice(0, 1) }, "ulta_x");
+  const { t, added } = core.addUlta(store, d, "ulta_x");
+  assert.equal(added, 1);
+  assert.equal(t.reviews.size, 2);
+  assert.deepEqual(core.threadSummary("ulta", t), { title: "CeraVe Hydrating Facial Cleanser", items: 2, total: 5000 });
+  const lean = core.buildRows("ulta", t, "lean");
+  assert.deepEqual(lean.map(r => [r.Type, r.Depth, r.Parent_ID]), [["product", 0, ""], ["review", 1, "pimprod2001720"], ["reply", 2, "301"], ["review", 1, "pimprod2001720"]]);
+  assert.equal(lean[0].Recommends, "93%");
+  assert.equal(lean[1].Time, "2025-03-01 12:00:00");
+  assert.equal(lean[1].Details, "Pros: Gentle, Hydrating | Skin type: Dry");
+  assert.equal(lean[1].Verified, "yes");
+  assert.equal(lean[2].Author, "CeraVe");
+  const wide = core.buildRows("ulta", t, "wide", false);
+  assert.equal(wide.length, 3);
+  assert.equal(wide[1].Brand_reply, "So glad you love it, Jen!");
+  assert.equal(wide[2].Syndicated_from, "cerave.com");
+  assert.equal(wide[2].Recommends, "no");
+  const csv = core.toCsv(lean, core.COLUMN_SETS.ulta.lean);
+  assert.ok(csv.split("\r\n")[0].endsWith("Recommends,Location,Details,Media,Link"));
 });

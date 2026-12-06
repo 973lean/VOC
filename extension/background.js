@@ -522,6 +522,24 @@ async function runTikTok(job, ctx) {
   return { note: res.method === "feed" ? "" : `read by scrolling${res.screen ? `; ${res.screen} without dates` : ""}` };
 }
 
+async function runUlta(job, ctx) {
+  ctx.world = "MAIN";
+  const key = storeKey(job);
+  await nav(ctx, job.url);
+  await sleep(1500);
+  const res = await exec(ctx, ultaRun, [Number(options.ulta.max) || 0]);
+  if (res.captcha) throw fail("Ulta is showing a check to prove you're human. Use Open sign-in page to pass it, then press Resume.", { login: true });
+  if (res.error) throw fail(res.error, { transient: true });
+  const store = await storeWith(key);
+  addUlta(store, { source: ULTA_SOURCE, product: res.product, reviews: res.reviews }, key);
+  await saveThread(job, key, store.get(key));
+  if (!res.reviews.length && !ctx.stopped) {
+    if (Number(res.product.reviewCount) === 0) return { note: "no reviews yet" };
+    throw fail(res.note ? `No reviews read (${res.note.replace(/^stopped early: /, "")})` : "No reviews found on that page.", { transient: true });
+  }
+  return { note: res.note || "" };
+}
+
 async function runTrustpilot(job, ctx) {
   const o = options.trustpilot, key = storeKey(job);
   const landed = await nav(ctx, job.url);
@@ -538,7 +556,7 @@ async function runTrustpilot(job, ctx) {
   return { note: res.report };
 }
 
-const ENGINES = { youtube: runYouTube, reddit: runReddit, amazon: runAmazon, tiktok: runTikTok, trustpilot: runTrustpilot };
+const ENGINES = { youtube: runYouTube, reddit: runReddit, amazon: runAmazon, tiktok: runTikTok, trustpilot: runTrustpilot, ulta: runUlta };
 
 // ---------- opening the app ----------
 
@@ -593,7 +611,7 @@ function countReddit() {
 
 const AMAZON_TLDS = ["com", "ca", "com.mx", "com.br", "co.uk", "ie", "de", "fr", "it", "es", "nl", "se", "pl", "com.be", "com.tr", "ae", "sa", "eg", "in", "co.jp", "sg", "com.au"];
 const LINK_PATTERNS = [
-  "*://*.reddit.com/*", "*://redd.it/*", "*://*.youtube.com/*", "*://youtu.be/*", "*://*.tiktok.com/*", "*://*.trustpilot.com/*",
+  "*://*.reddit.com/*", "*://redd.it/*", "*://*.youtube.com/*", "*://youtu.be/*", "*://*.tiktok.com/*", "*://*.trustpilot.com/*", "*://*.ulta.com/*",
   "*://amzn.to/*", "*://a.co/*", "*://amzn.eu/*", "*://amzn.asia/*", ...AMAZON_TLDS.map(t => `*://*.amazon.${t}/*`),
 ];
 

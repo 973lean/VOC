@@ -535,4 +535,147 @@ async function tiktokRun(max, replies) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { redditFetch, amazonProbe, amazonStar, trustpilotRun, tiktokRun };
+// Runs on an Ulta product page, in the page's own world. Ulta's reviews come from PowerReviews: the page's review
+// widget asks display.powerreviews.com for them with Ulta's own merchant id and key. This watches for that request
+// (scrolling down to the reviews so the widget loads), then pages through the same address 25 reviews at a time,
+// newest first. If no such request shows up, it looks for the review service's address in the page's own scripts.
+async function ultaRun(max) {
+  window.__ctcStop = false;
+  var stopped = function () { return !!window.__ctcStop; };
+  var say = function (t) { window.__ctcProgress = t; };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var val = function (x) { return x === undefined || x === null ? "" : x; };
+  var txt = function (e) { return e ? (e.innerText || e.textContent || "").trim() : ""; };
+  var hashId = (location.hash.match(/ctc=([a-z]*prod\d+)/i) || [])[1] || "";
+  var pathId = (location.pathname.match(/((?:pim|xlsimp)prod\d+)/i) || [])[1] || (location.search.match(/productid=((?:pim|xlsimp)prod\d+)/i) || [])[1] || "";
+  if (document.querySelector('iframe[src*="captcha"], #px-captcha, [id*="challenge-form"]')) return { captcha: true };
+
+  /* The product, from the page's structured data (falling back to what's on screen). */
+  var product = function () {
+    var p = { id: pathId || hashId, title: "", brand: "", rating: "", reviewCount: "", image: "", url: location.origin + location.pathname };
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
+      var j;
+      try { j = JSON.parse(s.textContent); } catch (e) { return; }
+      (Array.isArray(j) ? j : j && j["@graph"] ? j["@graph"] : [j]).forEach(function (x) {
+        if (!x || !/product/i.test([].concat(x["@type"] || "").join(" "))) return;
+        var b = x.brand, ar = x.aggregateRating || {}, img = [].concat(x.image || "")[0];
+        p.title = p.title || x.name || "";
+        p.brand = p.brand || (b && (b.name || (typeof b === "string" ? b : ""))) || "";
+        if (p.rating === "" && ar.ratingValue != null) p.rating = Number(ar.ratingValue);
+        if (p.reviewCount === "" && (ar.reviewCount != null || ar.ratingCount != null)) p.reviewCount = Number(ar.reviewCount != null ? ar.reviewCount : ar.ratingCount);
+        p.image = p.image || (img && (img.url || img)) || "";
+      });
+    });
+    var og = function (k) { var m = document.querySelector('meta[property="og:' + k + '"]'); return m ? m.getAttribute("content") || "" : ""; };
+    if (!p.title) p.title = txt(document.querySelector("h1")).split("\n").pop() || og("title").replace(/\s*\|\s*Ulta Beauty\s*$/i, "");
+    if (!p.image) p.image = og("image");
+    var canon = (document.querySelector('link[rel="canonical"]') || {}).href || "";
+    if (/\/p\//.test(canon)) p.url = canon.split("?")[0];
+    p.aliases = [hashId, pathId].filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    return p;
+  };
+
+  /* The review service's address, as the page's widget asked for it. */
+  var REVIEWS = /^https:\/\/[^\/]*powerreviews\.com\/m\/\d+\/l\/[\w-]+\/product\/[^\/?#]+\/reviews\?/i;
+  var found = "";
+  var look = function (list) {
+    for (var i = 0; i < list.length && !found; i++) if (REVIEWS.test(list[i].name) && /[?&]apikey=/i.test(list[i].name)) found = list[i].name;
+  };
+  var obs = null;
+  try {
+    obs = new PerformanceObserver(function (l) { look(l.getEntries()); });
+    obs.observe({ type: "resource", buffered: true });
+  } catch (e) {}
+  look(performance.getEntriesByType("resource"));
+  var fromScripts = function () {
+    var html = document.documentElement.innerHTML;
+    var m = html.match(/https:\/\/[\w.]*powerreviews\.com\/m\/\d+\/l\/[\w-]+\/product\/[^\/"'?\\]+\/reviews\?[^"'\s\\<]*apikey=[\w-]+[^"'\s\\<]*/i);
+    if (m) return m[0].replace(/&amp;/g, "&");
+    var key = html.match(/["']?api_?key["']?\s*[:=]\s*["']([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["']/i);
+    var merchant = html.match(/["']?merchant_?id["']?\s*[:=]\s*["']?(\d{3,})/i);
+    var locale = html.match(/["']?locale["']?\s*[:=]\s*["']([a-z]{2}_[A-Z]{2})["']/);
+    var id = pathId || hashId;
+    if (!key || !merchant || !id) return "";
+    return "https://display.powerreviews.com/m/" + merchant[1] + "/l/" + (locale ? locale[1] : "en_US") + "/product/" + id + "/reviews?apikey=" + key[1];
+  };
+  /* The widget loads when the reviews come into view: scroll down in steps until it asks. */
+  say("Opening the reviews");
+  for (var w = 0; w < 24 && !found && !stopped(); w++) {
+    var anchor = document.querySelector('#reviews, [id*="review" i], [class*="Review" i], [data-test*="review" i]');
+    if (anchor && w % 2 === 0) anchor.scrollIntoView({ block: "center" });
+    else window.scrollTo(0, Math.min(document.body.scrollHeight, (w + 1) * window.innerHeight * 0.8));
+    await sleep(700);
+    look(performance.getEntriesByType("resource"));
+  }
+  if (obs) obs.disconnect();
+  if (!found) found = fromScripts();
+  var info = product();
+  if (!found) return { error: "Couldn't find the reviews on this page. Open it in the worker window to check it shows reviews, then retry." };
+
+  var base = new URL(found);
+  var pageId = decodeURIComponent((base.pathname.match(/\/product\/([^\/]+)\/reviews/) || [])[1] || "");
+  if (pageId && !info.id) info.id = pageId;
+  if (pageId && info.aliases.indexOf(pageId) === -1) info.aliases.push(pageId);
+  ["paging.from", "paging.size", "sort", "filters", "search", "page_locale"].forEach(function (k) { base.searchParams.delete(k); });
+  var SIZE = 25;
+  var get = async function (from) {
+    var u = new URL(base.href);
+    u.searchParams.set("paging.from", String(from));
+    u.searchParams.set("paging.size", String(SIZE));
+    u.searchParams.set("sort", "Newest");
+    for (var tries = 0; tries < 3; tries++) {
+      try {
+        var res = await fetch(u.href, { credentials: "omit" });
+        if (res.status === 429) { await sleep(5000 * (tries + 1)); continue; }
+        if (!res.ok) return { error: "HTTP " + res.status };
+        return await res.json();
+      } catch (e) { await sleep(1500); }
+    }
+    return { error: "the review service didn't answer" };
+  };
+  var when = function (ms) { var n = Number(ms); return n ? new Date(n < 1e12 ? n * 1000 : n).toISOString() : (typeof ms === "string" ? ms : ""); };
+  var fromData = function (r) {
+    var d = r.details || {}, m = r.metrics || {}, b = r.badges || {};
+    var props = (d.properties || []).map(function (x) {
+      var v = [].concat(x.value || []).join(", ");
+      return v ? (x.label || x.key) + ": " + v : "";
+    }).filter(Boolean);
+    var resp = (r.responses || []).filter(function (x) { return x && (x.response || x.text); })[0];
+    var media = (r.media || []).map(function (x) { return x.uri || x.url || ""; }).filter(Boolean);
+    var bottom = String(d.bottom_line || "");
+    return {
+      id: String(r.review_id || r.ugc_id || r.internal_review_id || ""), author: d.nickname || "", location: d.location || "",
+      rating: val(m.rating), title: d.headline || "", text: d.comments || "",
+      helpful: val(m.helpful_votes), notHelpful: val(m.not_helpful_votes),
+      published: when(d.created_date), verified: !!(b.is_verified_buyer || b.is_verified_reviewer),
+      recommends: /^yes$/i.test(bottom) ? "yes" : /^no$/i.test(bottom) ? "no" : "",
+      details: props.join(" | "), images: media,
+      syndicated: (r.syndication && (r.syndication.name || r.syndication.source)) || "",
+      reply: resp ? { text: resp.response || resp.text, time: when(resp.created_date || resp.date), author: resp.responder || resp.name || "" } : null,
+      link: info.url
+    };
+  };
+
+  var all = [], seen = {}, total = "", from = 0, note = "";
+  while (!stopped()) {
+    say("Reviews: " + all.length + (max ? " of " + max : total !== "" ? " of ~" + total : ""));
+    var j = await get(from);
+    if (!j || j.error) { note = j && j.error ? "stopped early: " + j.error : "stopped early"; break; }
+    var res = (j.results || [])[0] || {}, pg = j.paging || {}, roll = res.rollup || {};
+    if (total === "" && pg.total_results != null) total = Number(pg.total_results);
+    if (roll.average_rating != null && info.rating === "") info.rating = Number(roll.average_rating);
+    if (roll.review_count != null) info.reviewCount = Number(roll.review_count);
+    if (roll.recommended_ratio != null) info.recommended = Math.round(Number(roll.recommended_ratio) * 100) + "%";
+    if (!info.title && roll.name) info.title = roll.name;
+    var fresh = (res.reviews || []).map(fromData).filter(function (x) { if (!x.id || seen[x.id]) return false; seen[x.id] = 1; return true; });
+    all = all.concat(fresh);
+    from += SIZE;
+    if (!fresh.length || (max && all.length >= max) || (total !== "" && from >= total)) break;
+    await sleep(400 + Math.random() * 500);
+  }
+  if (info.reviewCount === "" && total !== "") info.reviewCount = total;
+  if (max) all = all.slice(0, max);
+  return { product: info, reviews: all, note: note };
+}
+
+if (typeof module !== "undefined") module.exports = { redditFetch, amazonProbe, amazonStar, trustpilotRun, tiktokRun, ultaRun };

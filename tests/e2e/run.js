@@ -1,4 +1,4 @@
-// End-to-end test: loads the unpacked extension into Chrome for Testing, points the five sites at local mocks, pastes a
+// End-to-end test: loads the unpacked extension into Chrome for Testing, points the six sites at local mocks, pastes a
 // mixed list of links, clicks Grab all and checks what comes out (counts, the sign-in pause and Resume, downloads, the
 // Prepare for AI page). Run: npm run test:e2e   (add --headed to watch)
 const fs = require("fs"), os = require("os"), path = require("path"), https = require("https"), { execSync } = require("child_process");
@@ -90,6 +90,8 @@ function cert() {
     "https://www.tiktok.com/@creator/video/7300000000000000002",
     "https://www.trustpilot.com/review/example.com",
     "https://uk.trustpilot.com/review/cards.com",
+    "https://www.ulta.com/p/hydrating-facial-cleanser-pimprod1000001?sku=2501234",
+    "https://www.ulta.com/p/lash-paradise-mascara-pimprod1000002",
   ];
   // Paste a mixed list on the menu: every link is filed under its platform and the biggest group (Amazon) opens.
   const paste = (page, text) => page.evaluate(t => {
@@ -102,8 +104,8 @@ function cert() {
   await sleep(700);
   let status = await app.$eval("#status", e => e.textContent);
   check(await app.evaluate(() => document.body.dataset.mode) === "all", "pasting on the menu opens Universal");
-  check(status === "12 links added (2 Reddit, 2 YouTube, 4 Amazon, 2 TikTok, 2 Trustpilot).", `adding links: "${status}"`);
-  check((await app.$$("#list li[data-s]")).length === 12 && (await app.$$("#list .group")).length === 5, "Universal lists all 12 links in 5 platform groups");
+  check(status === "14 links added (2 Reddit, 2 YouTube, 4 Amazon, 2 TikTok, 2 Trustpilot, 2 Ulta).", `adding links: "${status}"`);
+  check((await app.$$("#list li[data-s]")).length === 14 && (await app.$$("#list .group")).length === 6, "Universal lists all 14 links in 6 platform groups");
   check(await app.$eval('[data-stars="amazon"]', e => e.offsetParent !== null) && await app.$eval('[data-stars="trustpilot"]', e => e.offsetParent !== null), "Universal shows every platform's settings");
   await app.click("#settings summary");
   await sleep(300);
@@ -139,7 +141,7 @@ function cert() {
   await app.click("#back");
   await app.click('.choice[data-mode="all"]');
   await sleep(500);
-  check(/^Grab all \(8\)$/.test(await app.$eval("#grab", e => e.textContent)), "Universal offers to start the 8 links not already grabbing");
+  check(/^Grab all \(10\)$/.test(await app.$eval("#grab", e => e.textContent)), "Universal offers to start the 10 links not already grabbing");
   await app.click("#grab");
   await app.click("#back");
   await sleep(1500);
@@ -176,7 +178,7 @@ function cert() {
   }
   console.log(`Run finished in ${Math.round((Date.now() - t0) / 1000)} s`);
   await sleep(1500);
-  const leftover = (await browser.pages()).map(pg => pg.url()).filter(u => /worker\.html|^https:\/\/[^/]*(amazon|reddit|tiktok|trustpilot)/.test(u));
+  const leftover = (await browser.pages()).map(pg => pg.url()).filter(u => /worker\.html|^https:\/\/[^/]*(amazon|reddit|tiktok|trustpilot|ulta)/.test(u));
   check(!leftover.length, `worker windows closed when grabbing finished${leftover.length ? `: ${leftover.join(", ")}` : ""}`);
   check(resumed, "the run paused for the Amazon sign-in and resumed");
 
@@ -188,12 +190,13 @@ function cert() {
     abc123: 157, def456: 2, AAAAAAAAAAA: 140, noComments1: 0,
     B0TEST0001: 167, B0TEST0002: 40, B0TEST0003: 25, B0SIGNIN01: 15,
     "7300000000000000001": 156, "7300000000000000002": 60, "example.com": 85, "cards.com": 15,
+    pimprod1000001: 60, pimprod1000002: 30,
   };
   for (const [id, n] of Object.entries(expect)) {
     const j = byLabel[id];
     check(j && j.status === "done" && j.items === n, `${id}: ${j ? `${j.status}, ${j.items} items (want ${n})${j.note ? `, note "${j.note}"` : ""}${j.error ? `, error "${j.error}"` : ""}` : "missing"}`);
   }
-  check(jobs.length === 12, `12 jobs (short and share links resolved in place): ${jobs.length}`);
+  check(jobs.length === 14, `14 jobs (short and share links resolved in place): ${jobs.length}`);
   check(/5★ 100 · 4★ 25 · 3★ 12 · 2★ 0 · 1★ 30/.test(byLabel.B0TEST0001?.note || ""), `Amazon per-star breakdown: "${byLabel.B0TEST0001?.note}"`);
   check(/filter ignored/.test(byLabel.B0TEST0002?.note || "") === false, `Amazon dropdown fallback applied the filter: "${byLabel.B0TEST0002?.note}"`);
   check(/read by scrolling/.test(byLabel["7300000000000000002"]?.note || "") && !/without dates/.test(byLabel["7300000000000000002"]?.note || ""), `TikTok scroll fallback kept dates: "${byLabel["7300000000000000002"]?.note}"`);
@@ -209,6 +212,12 @@ function cert() {
   const rd = core.unpackThread(data["d:t3_abc123"]);
   check(rd.comments.has("t1_c3c") && rd.comments.has("t1_h149") && core.openGaps(rd).missing === 0, "Reddit hidden comments and continue-thread loaded, none missing");
   check(!("extra_field" in rd.comments.get("t1_c1")), "Reddit data is trimmed to the fields the CSV uses");
+  const ul1 = core.unpackThread(data["d:ulta_pimprod1000001"]), ul2 = core.unpackThread(data["d:ulta_pimprod1000002"]);
+  check(ul1.product.brand === "CeraVe" && ul1.product.title === "Hydrating Facial Cleanser" && ul1.product.reviewCount === 60, `Ulta product details read: ${JSON.stringify(ul1.product)}`);
+  check(byLabel.pimprod1000001?.title === "CeraVe Hydrating Facial Cleanser", `Ulta job titled with brand and product: "${byLabel.pimprod1000001?.title}"`);
+  const ulRows = core.buildRows("ulta", ul1, "lean");
+  check(ulRows.filter(r => r.Type === "reply").length === 12 && ulRows[1].Details === "Pros: Gentle, Hydrating | Skin Type: Dry" && /^\d{4}-\d\d-\d\d \d\d:/.test(ulRows[1].Time), "Ulta rows carry brand replies, details and dates");
+  check(mocks.state.hits["ulta:api:pimprod1000001:25"] > 0 && mocks.state.hits["ulta:api:pimprod1000002:25"] > 0 && ul2.reviews.size === 30, "Ulta paged through the review service, from the widget's request and from the page's config");
 
   // Downloads: a platform's page downloads its CSV under the name typed at the top; Universal uses the name as a
   // prefix and downloads one CSV per platform. The row count is on the button.
@@ -237,9 +246,9 @@ function cert() {
   await app.type("#fileName", "skincare");
   await sleep(200);
   await app.screenshot({ path: path.join(OUT, "universal-done.png"), fullPage: true });
-  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs · 898 rows", "Universal downloads 5 CSVs, total rows on the button");
+  check(await app.$eval("#download", e => e.textContent) === "Download 6 CSVs · 1,008 rows", `Universal downloads 6 CSVs, total rows on the button: "${await app.$eval("#download", e => e.textContent)}"`);
   await app.click("#download");
-  for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length < 5; i++) await sleep(250);
+  for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length < 6; i++) await sleep(250);
   await sleep(500);
   for (const p of core.PLATFORMS) {
     const name = `skincare_${p}.csv`;
@@ -248,7 +257,7 @@ function cert() {
     const want = Object.entries(expect).filter(([id]) => byLabel[id]?.platform === p).reduce((a, [, n]) => a + n, 0);
     check(table[0].join() === core.COLUMN_SETS[p].lean.join() && table.length - 1 >= want, `${name}: Lean header matches the original tool, ${table.length - 1} rows for ${want} items`);
   }
-  check(fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length === 5, "5 separate CSVs, one per platform, named with the prefix");
+  check(fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length === 6, "6 separate CSVs, one per platform, named with the prefix");
   await app.goto(`chrome-extension://${extId}/app.html`);
   await sleep(600);
   await app.screenshot({ path: path.join(OUT, "menu-done.png"), fullPage: true });

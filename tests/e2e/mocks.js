@@ -293,8 +293,73 @@ function youtube(u, res) {
 
 // ---------- server plumbing ----------
 
+// ---------- Ulta (reviews from PowerReviews) ----------
+
+// pimprod1000001's review widget loads its reviews when scrolled into view; pimprod1000002's widget never does, so
+// the grab has to find the review service's address in the page's own config.
+const ULTA = {
+  pimprod1000001: { title: "Hydrating Facial Cleanser", brand: "CeraVe", reviews: 60, widget: true },
+  pimprod1000002: { title: "Lash Paradise Mascara", brand: "L'Oreal", reviews: 30, widget: false },
+};
+const PR = "https://display.powerreviews.com/m/9999/l/en_US/product/";
+const PR_KEY = "00000000-1111-2222-3333-444444444444";
+
+function ultaPage(id) {
+  const p = ULTA[id];
+  const ld = { "@context": "https://schema.org", "@type": "Product", name: p.title, brand: { "@type": "Brand", name: p.brand }, image: "https://images.example/" + id + ".jpg", aggregateRating: { ratingValue: 4.6, reviewCount: p.reviews } };
+  return html(`<h1><span>${esc(p.brand)}</span>\n${esc(p.title)}</h1>
+    <script type="application/ld+json">${JSON.stringify(ld)}</script>
+    <script>window.__CONFIG__ = { powerReviews: { "merchantId": "9999", "apiKey": "${PR_KEY}", "locale": "en_US" } };</script>
+    <div style="height:3000px">Product details</div>
+    <div id="reviews" style="height:400px">Reviews</div>
+    <script>
+      if (${p.widget}) new IntersectionObserver(function (e, o) {
+        if (!e[0].isIntersecting) return;
+        o.disconnect();
+        fetch("${PR}${id}/reviews?apikey=${PR_KEY}&paging.from=0&paging.size=10&filters=&search=&sort=Newest&image_only=false&page_locale=en_US&_noconfig=true")
+          .then(function (r) { return r.json(); }).then(function (j) { document.getElementById("reviews").textContent = j.results[0].reviews.length + " reviews"; });
+      }).observe(document.getElementById("reviews"));
+    </script>`);
+}
+
+function ultaReview(id, i) {
+  const rating = (i % 5) + 1;
+  return {
+    review_id: Number(id.slice(-1)) * 100000 + i,
+    details: {
+      nickname: `Shopper ${i}`, location: i % 2 ? "Austin, TX" : "", headline: `Headline ${i}`,
+      comments: rating > 3 ? `Review ${i}: gentle and hydrating, my skin loves it` : `Review ${i}: broke me out, would not buy again`,
+      created_date: Date.UTC(2025, 0, 1) + i * 86400000, bottom_line: rating > 3 ? "Yes" : "No",
+      properties: [{ key: "pros", label: "Pros", value: ["Gentle", "Hydrating"] }, { key: "skin_type", label: "Skin Type", value: ["Dry"] }],
+    },
+    badges: { is_verified_buyer: i % 3 === 0 }, metrics: { rating, helpful_votes: i % 4, not_helpful_votes: 0 },
+    media: i % 10 === 0 ? [{ type: "image", uri: `https://images.example/r${i}.jpg` }] : [],
+    responses: i % 5 === 0 ? [{ response: `Thanks for your review, Shopper ${i}!`, created_date: Date.UTC(2025, 1, 1) }] : [],
+  };
+}
+
+function ulta(u, res) {
+  const m = u.pathname.match(/((?:pim|xlsimp)prod\d+)/i);
+  if (u.hostname === "www.ulta.com" && m && ULTA[m[1]]) { hit("ulta:page:" + m[1]); return send(res, 200, "text/html", ultaPage(m[1])); }
+  const api = u.pathname.match(/^\/m\/9999\/l\/en_US\/product\/([^\/]+)\/reviews$/);
+  if (u.hostname === "display.powerreviews.com" && api && ULTA[api[1]]) {
+    if (u.searchParams.get("apikey") !== PR_KEY) return json(res, { message: "bad key" }, 401, true);
+    const p = ULTA[api[1]], from = Number(u.searchParams.get("paging.from")) || 0, size = Number(u.searchParams.get("paging.size")) || 10;
+    hit(`ulta:api:${api[1]}:${from}`);
+    const reviews = Array.from({ length: p.reviews }, (_, i) => ultaReview(api[1], i)).reverse().slice(from, from + size);
+    return json(res, {
+      paging: { total_results: p.reviews, page_size: size, current_page_number: Math.floor(from / size) + 1, pages_total: Math.ceil(p.reviews / size) },
+      results: [{ page_id: api[1], rollup: { average_rating: 4.6, review_count: p.reviews, recommended_ratio: 0.9, name: p.title }, reviews }],
+    }, 200, true);
+  }
+  return send(res, 404, "text/html", html("Not found"));
+}
+
 function send(res, status, type, body) { res.writeHead(status, { "content-type": type + "; charset=utf-8", "cache-control": "no-store" }); res.end(body); }
-function json(res, obj, status = 200) { send(res, status, "application/json", JSON.stringify(obj)); }
+function json(res, obj, status = 200, cors = false) {
+  if (cors) res.setHeader("access-control-allow-origin", "*");
+  send(res, status, "application/json", JSON.stringify(obj));
+}
 function redirect(res, to) { res.writeHead(302, { location: to }); res.end(); }
 
 function handler(req, res) {
@@ -306,9 +371,10 @@ function handler(req, res) {
   if (host.endsWith("reddit.com")) return reddit(u, res);
   if (host.endsWith("tiktok.com")) return tiktok(u, res);
   if (host.endsWith("trustpilot.com")) return trustpilot(u, res);
+  if (host.endsWith("ulta.com") || host.endsWith("powerreviews.com")) return ulta(u, res);
   if (host === "www.googleapis.com") return youtube(u, res);
   send(res, 404, "text/plain", "unknown host " + host);
 }
 
-const HOSTS = ["www.amazon.com.au", "amzn.to", "www.reddit.com", "www.tiktok.com", "www.trustpilot.com", "uk.trustpilot.com", "www.googleapis.com"];
-module.exports = { handler, state, HOSTS, AMZ, TT, TP_COUNTS, HIDDEN };
+const HOSTS = ["www.amazon.com.au", "amzn.to", "www.reddit.com", "www.tiktok.com", "www.trustpilot.com", "uk.trustpilot.com", "www.googleapis.com", "www.ulta.com", "display.powerreviews.com"];
+module.exports = { handler, state, HOSTS, AMZ, TT, TP_COUNTS, HIDDEN, ULTA };

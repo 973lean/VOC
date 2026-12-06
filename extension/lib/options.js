@@ -3,6 +3,7 @@ const DEFAULT_OPTIONS = {
   amazon: { stars: [5, 4, 3, 2, 1], per: 100 },
   tiktok: { max: 500, replies: true },
   trustpilot: { stars: [5, 4, 3, 2, 1], per: 100 },
+  ulta: { max: 1000 },
   reddit: { more: true, moreMax: 60 },
   youtube: { key: "" },
   tabs: 1,          // worker windows working at once (YouTube runs alongside, it needs none)
@@ -15,6 +16,6 @@ const DEFAULT_OPTIONS = {
 
 function mergeOptions(o = {}) {
   const m = { ...DEFAULT_OPTIONS, ...o };
-  for (const p of ["amazon", "tiktok", "trustpilot", "reddit", "youtube"]) m[p] = { ...DEFAULT_OPTIONS[p], ...(o[p] || {}) };
+  for (const p of ["amazon", "tiktok", "trustpilot", "ulta", "reddit", "youtube"]) m[p] = { ...DEFAULT_OPTIONS[p], ...(o[p] || {}) };
   return m;
 }
