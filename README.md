@@ -31,11 +31,28 @@ turn it off). Grabbed data is kept across updates.
   `<platform>_<date>.csv`. The Download button shows how many rows the CSV will have.
 - Prepare for AI (filtering for an LLM chat) is parked in `parked/prepare-for-ai/`; see its README to bring it back.
 
+## Amazon Assets Downloader
+The last card on the menu. Paste Amazon product links → **Grab all** (logged in to Amazon) → then:
+- **What it grabs**: each star level's reviews, by default only the ones with customer photos or videos, read twice (most
+  helpful, then newest) to get past Amazon's 100-per-list cap. Photos are taken full size; videos as `.mp4`, or joined
+  from Amazon's streamed pieces (`.m3u8`) into one file.
+- **Download everything** → `Downloads/<Folder>/<Product (ASIN)>/` with `photos/`, `videos/` (named like
+  `5star_R1ABC_1.jpg`, so they sort by rating), `product.jpg`, `reviews.csv` and `reviews.md` (the whole page with the
+  photos; zip the folder and use Notion's **Import > Markdown** to bring it in).
+- **Send to Notion** → one page per product under the page you choose: product details, a 3-across photo gallery,
+  the videos, and every review in a toggle per star level. Photos and videos are uploaded into Notion (or, unticked,
+  shown from Amazon). One-time setup: create an integration at notion.so/profile/integrations, copy its secret into
+  the page, then on your Notion page use **··· > Connections** to add the integration and paste the page's link.
+  The secret is kept in this browser only and sent only to Notion.
+- **Copy for Notion** → no setup: the same page on the clipboard, paste it into any Notion page.
+
 ## Layout
 - `extension/lib/core.js`: link parsing, row builders, `toCsv` (lifted unchanged from the original tool) + storage packing (and the combined layout the parked Prepare for AI uses).
 - `extension/lib/engines.js`: code run inside the worker tab (the old bookmarklet grabbers without overlay/clipboard).
 - `extension/background.js`: job queue, worker windows, per-platform engines, retries, pause/resume, login detection.
 - `extension/app.*`: the menu, Universal and platform pages.
+- `extension/lib/assets.js` + `extension/assets-ui.js`: Amazon Assets' file names, reviews.md, the Notion page blocks
+  (pure, tested) and the page's downloading and Notion sending.
 
 ## Tests
 ```
@@ -51,4 +68,7 @@ npm run test:update # the self-update: raises the version on disk and checks it 
   to per-comment pages if Reddit refuses.
 - TikTok's scroll fallback needs the worker window to render; if TikTok grabs come back short, keep it visible.
 - Amazon caps lists at 100 reviews per star filter. Scraping is against these sites' terms: keep volumes modest.
+- Amazon Assets reads review videos from the review markup (hidden `video-url` inputs, `data-video-url`, or any
+  `.mp4`/`.m3u8` address in it), checked against mocks only. Free Notion workspaces take uploads up to 5 MB: bigger
+  files are shown from Amazon instead (the page says how many).
 - The YouTube key is built in as a default (change it in Grab settings); anyone with a copy of the extension can use it.

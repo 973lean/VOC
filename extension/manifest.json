@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Comments to CSV",
-  "version": "2.2.0",
-  "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs, and prepares them for AI analysis.",
+  "version": "2.3.0",
+  "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs, and downloads Amazon customer photos, videos and reviews into folders and Notion.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "downloads", "alarms", "contextMenus", "activeTab"],
   "host_permissions": [
@@ -15,7 +15,8 @@
     "https://*.amazon.es/*", "https://*.amazon.nl/*", "https://*.amazon.se/*", "https://*.amazon.pl/*", "https://*.amazon.com.be/*",
     "https://*.amazon.com.tr/*", "https://*.amazon.ae/*", "https://*.amazon.sa/*", "https://*.amazon.eg/*", "https://*.amazon.in/*",
     "https://*.amazon.co.jp/*", "https://*.amazon.sg/*", "https://*.amazon.com.au/*",
-    "https://amzn.to/*", "https://a.co/*", "https://amzn.eu/*", "https://amzn.asia/*"
+    "https://amzn.to/*", "https://a.co/*", "https://amzn.eu/*", "https://amzn.asia/*",
+    "https://*.media-amazon.com/*", "https://*.ssl-images-amazon.com/*", "https://api.notion.com/*"
   ],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Comments to CSV", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" } },

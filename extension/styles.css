@@ -8,6 +8,7 @@
   --ok:#13804a; --warn:#a15c07; --danger:#c42b1c;
   --reddit:#ff4500; --youtube:#ff0000; --amazon:#ff9900; --tiktok:#fe2c55; --trustpilot:#00b67a;
   --reddit-text:#c43700; --youtube-text:#cc0000; --amazon-text:#a35200; --tiktok-text:#d4173f; --trustpilot-text:#00744e;
+  --assets:#6b4ee6; --assets-text:#5338c9;
   --accent:var(--ink); --on-accent:#fff; --link:var(--ink);
   --font:"Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -19,6 +20,7 @@
     --line:#2a2c32; --line-strong:#3a3d44;
     --ok:#3ccf7e; --warn:#f0b24a; --danger:#ff6b5e; --youtube:#ff3b3b;
     --reddit-text:#ff7a47; --youtube-text:#ff6161; --amazon-text:#ffb547; --tiktok-text:#ff6688; --trustpilot-text:#3ddc97;
+    --assets:#8f7aff; --assets-text:#a796ff;
     --on-accent:#111215;
     --shadow-pop:0 14px 36px rgba(0,0,0,.5), 0 0 0 1px var(--line);
   }
@@ -28,6 +30,7 @@
 [data-p="amazon"] { --c:var(--amazon); --ct:var(--amazon-text); }
 [data-p="tiktok"] { --c:var(--tiktok); --ct:var(--tiktok-text); }
 [data-p="trustpilot"] { --c:var(--trustpilot); --ct:var(--trustpilot-text); }
+[data-p="assets"] { --c:var(--assets); --ct:var(--assets-text); }
 
 /* ---------- base ---------- */
 * { box-sizing:border-box; }
@@ -55,6 +58,7 @@ body[data-mode="youtube"] { --accent:var(--youtube); --link:var(--youtube-text);
 body[data-mode="amazon"] { --accent:var(--amazon); --link:var(--amazon-text); --on-accent:#1c1300; }
 body[data-mode="tiktok"] { --accent:var(--tiktok); --link:var(--tiktok-text); --on-accent:#fff; }
 body[data-mode="trustpilot"] { --accent:var(--trustpilot); --link:var(--trustpilot-text); --on-accent:#03261a; }
+body[data-mode="assets"] { --accent:var(--assets); --link:var(--assets-text); --on-accent:#fff; }
 /* Only what belongs to the current platform shows. */
 body[data-mode=""] [data-show],
 body[data-mode="reddit"] [data-show]:not([data-show~="reddit"]),
@@ -62,6 +66,7 @@ body[data-mode="youtube"] [data-show]:not([data-show~="youtube"]),
 body[data-mode="amazon"] [data-show]:not([data-show~="amazon"]),
 body[data-mode="tiktok"] [data-show]:not([data-show~="tiktok"]),
 body[data-mode="trustpilot"] [data-show]:not([data-show~="trustpilot"]),
+body[data-mode="assets"] [data-show]:not([data-show~="assets"]),
 body[data-mode="all"] [data-show]:not([data-show~="all"]) { display:none !important; }
 
 /* ---------- header ---------- */
@@ -221,3 +226,15 @@ tr:last-child td { border-bottom:0; }
 .namebar label { color:var(--muted); font-size:14px; font-weight:550; }
 .namebar .field { flex:1 1 220px; min-width:0; }
 .namebar #fileExt { font:13px var(--mono); }
+
+/* ---------- Amazon Assets ---------- */
+.choice[data-mode="assets"] { margin-top:10px; }
+#assets h3.sub { margin:24px 0 12px; padding-top:18px; border-top:1px solid var(--line); font-size:15px; }
+#assets .grid { margin-bottom:4px; }
+.thumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px; margin-top:14px; }
+.thumbs:empty { display:none; }
+.thumbs a { position:relative; display:block; aspect-ratio:1; border-radius:8px; overflow:hidden; background:var(--sunken); }
+.thumbs img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .2s; }
+.thumbs a:hover img { transform:scale(1.06); }
+.thumbs .more { display:grid; place-items:center; color:var(--muted); font-size:13px; font-weight:600; }
+#assetTable:not(:empty) { margin-top:14px; }

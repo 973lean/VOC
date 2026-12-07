@@ -55,7 +55,8 @@ function cert() {
     userDataDir: profile,
     pipe: true,
     enableExtensions: [EXT],
-    args: [`--host-resolver-rules=${rules}`, "--ignore-certificate-errors", "--window-size=1280,1000"],
+    // The mocks are local, so no proxy. Chrome refuses to sandbox itself when run as root (containers, CI).
+    args: [`--host-resolver-rules=${rules}`, "--ignore-certificate-errors", "--no-proxy-server", "--window-size=1280,1000", ...(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : [])],
   });
   const swTarget = await browser.waitForTarget(t => t.type() === "service_worker" && t.url().endsWith("background.js"), { timeout: 20000 });
   const extId = new URL(swTarget.url()).host;
@@ -276,6 +277,99 @@ function cert() {
   check(["Can anything be done for daily incontinence?~51 comments · waiting", "Sleep deprivation, a caregiver's take~46 comments · waiting", "Is it cruel to take his bed away?~168 comments · waiting"].every(t => added.some(a => a.startsWith(t))), "the added threads show on the Reddit page with their titles and comment counts");
   check((await app.$eval("#redditCountText", e => e.textContent)).startsWith("Reddit reports about 424 comments in 5 threads."), `the Reddit total counts grabbed and waiting threads: "${await app.$eval("#redditCountText", e => e.textContent)}"`);
   await app.screenshot({ path: path.join(OUT, "reddit-counts.png"), fullPage: true });
+
+  // ---------- Amazon Assets Downloader ----------
+  console.log("Amazon Assets…");
+  await app.goto(`chrome-extension://${extId}/app.html`);
+  await sleep(500);
+  check(await app.$eval('.choice[data-mode="assets"] .name', e => e.textContent) === "Amazon Assets Downloader", "the menu has the Amazon Assets Downloader tab");
+  await app.click('.choice[data-mode="assets"]');
+  await sleep(500);
+  check(await app.$eval("#heading", e => e.textContent) === "Amazon Assets Downloader", "the tab opens with its title");
+  check(await app.$eval("#download", e => e.offsetParent === null) && await app.$eval("#assetsDownload", e => e.offsetParent !== null), "the tab shows downloads and Notion instead of the CSV");
+  check(await app.$eval('[data-stars="assets"]', e => e.offsetParent !== null) && await app.$eval('[data-stars="amazon"]', e => e.offsetParent === null), "only the Assets settings show");
+  check(await app.$eval("#fileNameLabel", e => e.textContent) === "Folder", "the name at the top is a folder");
+  await app.type("#bar", "https://www.amazon.com.au/Glow-Serum/dp/B0MEDIA001/ref=sr_1_2 https://www.amazon.com.au/dp/B0TEST0001");
+  await app.keyboard.press("Enter");
+  await sleep(500);
+  status = await app.$eval("#status", e => e.textContent);
+  check(status === "2 links added.", `Amazon links pasted here go to Amazon Assets, even one already on the Amazon page: "${status}"`);
+  const t1 = Date.now();
+  await app.click("#grab");
+  for (;;) {
+    await sleep(1000);
+    const { run } = await storage(app, "run");
+    if (!run.platforms.includes("assets") && Date.now() - t1 > 3000) break;
+    if (Date.now() - t1 > 3 * 60000) { failures.push("Assets timed out"); break; }
+  }
+  await sleep(1200);
+  const aj = Object.fromEntries((await storage(app, "jobs")).jobs.filter(j => j.platform === "assets").map(j => [j.id, j]));
+  const serum = aj.B0MEDIA001 || {};
+  check(serum.status === "done" && serum.items === 11 && serum.photos === 22 && serum.videos === 6,
+    `B0MEDIA001: ${serum.status}, ${serum.items} reviews, ${serum.photos} photos, ${serum.videos} videos (want 11, 22, 6)${serum.error ? `, "${serum.error}"` : ""}`);
+  check(/^5★ 6 · 4★ 2 · 3★ 0 · 2★ 1 · 1★ 2 · 5★ newest \+0/.test(serum.note || ""), `per-star breakdown, newest pass found nothing new: "${serum.note}"`);
+  check(mocks.state.hits["amazon:B0MEDIA001:media:recent"] > 0 && !mocks.state.hits["amazon:B0MEDIA001:all:helpful"], "it asked Amazon for media reviews only, most helpful and newest");
+  check(aj.B0TEST0001?.status === "failed" && /No reviews with photos or videos/.test(aj.B0TEST0001.error), `a product without customer media fails clearly: "${aj.B0TEST0001?.error}"`);
+  const serumData = core.unpackThread((await storage(app, "d:amza_B0MEDIA001"))["d:amza_B0MEDIA001"]);
+  const r5 = serumData.reviews.get("R015X000");
+  check(r5 && r5.images.join() === "https://m.media-amazon.com/images/I/IMGR015X000-1.jpg,https://m.media-amazon.com/images/I/IMGR015X000-2.jpg" && r5.videos.join() === "https://m.media-amazon.com/images/S/vse/R015X000.mp4",
+    "photos are full size and the video address is read");
+  check(serumData.reviews.get("R011X000")?.videos.join() === "https://m.media-amazon.com/images/S/vse/R011X000/master.m3u8", "a streamed video's playlist is read");
+  check(!!(await storage(app, "d:amz_B0TEST0001"))["d:amz_B0TEST0001"], "the Amazon page's own grab of the same product is untouched");
+  check((await app.$eval("#assetSummary", e => e.textContent)) === "1 product · 11 reviews · 22 photos · 6 videos", `the summary: "${await app.$eval("#assetSummary", e => e.textContent)}"`);
+  check((await app.$$("#thumbs img")).length === 22, "a strip of the customer photos shows");
+  check((await app.evaluate(() => [...document.querySelectorAll("#list li")].map(li => li.textContent).join("|"))).includes("11 reviews · 22 photos · 6 videos"), "the link shows its reviews, photos and videos");
+  await app.screenshot({ path: path.join(OUT, "assets-grabbed.png"), fullPage: true });
+
+  // Download everything: one folder per product under the typed folder name.
+  await app.type("#fileName", "serum assets");
+  await app.click("#assetsDownload");
+  for (let i = 0; i < 120; i++) { await sleep(500); if (/^Saved/.test(await app.$eval("#status", e => e.textContent))) break; }
+  status = await app.$eval("#status", e => e.textContent);
+  check(status === "Saved 22 photos and 6 videos with the reviews to Downloads/serum assets/.", `download finished: "${status}"`);
+  const pdir = path.join(dl, "serum assets", "Glow Serum 30ml (B0MEDIA001)");
+  const ls = d => fs.existsSync(d) ? fs.readdirSync(d) : [];
+  check(ls(path.join(pdir, "photos")).length === 22 && ls(path.join(pdir, "videos")).length === 6, `22 photos and 6 videos saved: ${ls(pdir).join(", ")}`);
+  const read = f => fs.existsSync(path.join(pdir, f)) ? fs.readFileSync(path.join(pdir, f), "latin1") : "";
+  check(read("photos/5star_R015X000_1.jpg") === "JPEG:IMGR015X000-1.jpg" && read("product.jpg") === "JPEG:main-B0MEDIA001.jpg", "photos and the product image are the real files");
+  check(read("videos/5star_R015X000_1.mp4") === "MP4:R015X000.mp4", "an .mp4 video is saved as is");
+  check(read("videos/1star_R011X000_1.mp4") === "INIT|SEG1|SEG2|", "a streamed video is joined into one .mp4 (best stream, init piece first)");
+  const md = fs.existsSync(path.join(pdir, "reviews.md")) ? fs.readFileSync(path.join(pdir, "reviews.md"), "utf8") : "";
+  check(/^# Glow Serum 30ml/.test(md) && md.includes("](photos/5star_R015X000_1.jpg)") && md.includes("[Video 2: ★★★★★ Title 5-0](videos/5star_R015X000_1.mp4)"), "reviews.md shows the saved photos and links the saved videos");
+  check(parseCsv(fs.existsSync(path.join(pdir, "reviews.csv")) ? fs.readFileSync(path.join(pdir, "reviews.csv"), "utf8") : "").length - 1 === 12, "reviews.csv has the product and its 11 reviews");
+  check(!fs.existsSync(path.join(pdir, "not saved.txt")), "nothing failed to save");
+
+  // Send to Notion: a wrong secret is explained; the right one makes the page, uploading photos and videos.
+  await app.type("#notionToken", "ntn_wrong");
+  await app.type("#notionParent", "https://www.notion.so/team/Assets-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d?pvs=4");
+  await app.click("#notionSend");
+  for (let i = 0; i < 40; i++) { await sleep(250); if (/Notion/.test(await app.$eval("#status", e => e.textContent))) break; }
+  status = await app.$eval("#status", e => e.textContent);
+  check(/didn't accept the integration secret/.test(status), `a wrong secret is explained: "${status}"`);
+  await app.$eval("#notionToken", e => { e.value = ""; });
+  await app.type("#notionToken", "ntn_test");
+  mocks.state.notion.splice(0);
+  await app.click("#notionSend");
+  for (let i = 0; i < 240; i++) { await sleep(500); if (/Sent to Notion/.test(await app.$eval("#notionMsg", e => e.textContent))) break; }
+  const calls = mocks.state.notion, of = (m, re) => calls.filter(c => c.method === m && re.test(c.path));
+  const pageLink = await app.$eval("#notionMsg", e => (e.querySelector("a") || {}).href || "");
+  check(/Sent to Notion: Glow Serum 30ml/.test(await app.$eval("#notionMsg", e => e.textContent)) && /^https:\/\/www\.notion\.so\/page_\d+$/.test(pageLink),
+    `the result links the new page: "${await app.$eval("#notionMsg", e => e.textContent)}" ${pageLink}`);
+  check(calls.length > 0 && calls.every(c => c.auth === "Bearer ntn_test" && c.version === "2022-06-28"), "every Notion call carries the secret and the API version");
+  check(of("POST", /^\/v1\/file_uploads$/).length === 26 && of("POST", /\/send$/).length === 26, `26 photos and .mp4 videos uploaded (streams are linked): ${of("POST", /^\/v1\/file_uploads$/).length}`);
+  check(of("POST", /\/send$/).some(c => /JPEG:IMGR015X000-1\.jpg/.test(c.body.multipart)), "the uploads carry the files' bytes");
+  const pageCall = of("POST", /^\/v1\/pages$/)[0], pb = pageCall && pageCall.body;
+  check(!!pb && pb.parent.page_id === "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d" && pb.properties.title.title[0].text.content === "Glow Serum 30ml" && pb.cover.external.url === "https://m.media-amazon.com/images/I/main-B0MEDIA001.jpg",
+    "the page goes under the linked page, titled with the product, with its image as the cover");
+  const appends = of("PATCH", /\/children$/), top = appends.filter(c => /page_/.test(c.path)).flatMap(c => c.body.children);
+  const imgs = top.filter(b => b.type === "column_list").flatMap(b => b.children.flatMap(c => c.children)).filter(b => b.type === "image");
+  check(imgs.length === 22 && imgs.every(b => b.image.type === "file_upload"), `the gallery has the 22 uploaded photos: ${imgs.length}`);
+  check(top.filter(b => b.type === "video").length === 4 && top.filter(b => b.type === "heading_2" && b.heading_2.is_toggleable).length === 4, "4 uploaded videos and a toggle per star level");
+  check(appends.filter(c => /blk_/.test(c.path)).length === 4, "each star level's reviews are added inside its toggle");
+  await app.screenshot({ path: path.join(OUT, "assets-done.png"), fullPage: true });
+  await app.reload();
+  await sleep(800);
+  check(await app.$eval("#notionToken", e => e.value) === "ntn_test" && /1a2b3c4d/.test(await app.$eval("#notionParent", e => e.value)), "the Notion settings are remembered");
 
   await browser.close();
   server.close();

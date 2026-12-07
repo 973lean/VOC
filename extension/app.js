@@ -7,9 +7,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 const plural = (n, word) => `${Number(n).toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const send = msg => chrome.runtime.sendMessage(msg);
-const ALL = "all";
-const MODES = [ALL, ...PLATFORMS];
-const TITLES = { [ALL]: "Universal", ...NAMES };
+const ALL = "all", ASSETS = "assets";
+const MODES = [ALL, ...PLATFORMS, ASSETS];
+const TITLES = { [ALL]: "Universal", ...NAMES, [ASSETS]: "Amazon Assets Downloader" };
+const isAmazonish = p => p === "amazon" || p === ASSETS;
 const ICONS = {
   all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   reddit: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
@@ -17,6 +18,7 @@ const ICONS = {
   amazon: '<path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/>',
   tiktok: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/>',
   trustpilot: '<path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.6"/>',
+  assets: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
 };
 const DESCS = {
   all: "Paste links from any mix of platforms, grab them all in one go, and download a CSV for each platform.",
@@ -25,6 +27,7 @@ const DESCS = {
   amazon: "Product reviews by star rating, up to 100 per star.",
   tiktok: "Video comments and replies.",
   trustpilot: "Company reviews and the company's replies.",
+  assets: "Every customer photo, video and review of a product: download them into folders and build a Notion page.",
 };
 const icon = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[p]}</svg>`;
 
@@ -37,7 +40,7 @@ function say(msg, kind) { $("status").textContent = msg; $("status").className =
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const scope = () => mode === ALL ? PLATFORMS : [mode];            // the platforms this page covers
-const mine = (p = mode) => jobs.filter(j => p === ALL || j.platform === p);
+const mine = (p = mode) => jobs.filter(j => p === ALL ? PLATFORMS.includes(j.platform) : j.platform === p);
 const isOn = p => (run.platforms || []).includes(p);
 const waitsLogin = p => !!(run.login || {})[p];
 const runnable = j => j.status === "waiting" || j.status === "partial" || j.status === "login";
@@ -64,15 +67,16 @@ function setMode(m, quiet) {
   $("view").hidden = !mode;
   if (!quiet) say("");
   if (mode) {
-    $("bar").placeholder = mode === ALL ? "Paste links from Reddit, YouTube, Amazon, TikTok or Trustpilot" : `Paste ${NAMES[mode]} links`;
+    $("bar").placeholder = mode === ALL ? "Paste links from Reddit, YouTube, Amazon, TikTok or Trustpilot" : mode === ASSETS ? "Paste Amazon product links" : `Paste ${NAMES[mode]} links`;
     $("settingsTitle").textContent = mode === ALL ? "Settings for every platform" : `${NAMES[mode]} settings`;
     $("settings").open = recall("settingsOpen:" + mode) === "1";
     $("layout").value = recall("layout:" + mode) || "lean";
     $("repeat").checked = recall("repeat:" + mode) === "1";
     $("previewBox").open = false;
     $("fileName").value = recall("fileName:" + mode) || "";
-    $("fileName").placeholder = mode === ALL ? `e.g. skincare (blank for ${PLATFORMS[0]}_${today()}.csv and so on)` : `${mode}_${today()}`;
-    $("fileExt").textContent = mode === ALL ? "_reddit.csv, _amazon.csv …" : ".csv";
+    $("fileName").placeholder = mode === ALL ? `e.g. skincare (blank for ${PLATFORMS[0]}_${today()}.csv and so on)` : mode === ASSETS ? `amazon-assets_${today()}` : `${mode}_${today()}`;
+    $("fileExt").textContent = mode === ALL ? "_reddit.csv, _amazon.csv …" : mode === ASSETS ? "/ in Downloads" : ".csv";
+    $("fileNameLabel").textContent = mode === ASSETS ? "Folder" : "File name";
   }
   window.scrollTo(0, 0);
   render();
@@ -96,14 +100,15 @@ function renderMenu() {
 const pageOf = j => {
   if (!j.id) return j.raw;
   if (j.platform === "reddit") return (j.url || "").replace(/\.json.*$/, "");
-  if (j.platform === "amazon") return `https://www.${j.host || "amazon.com"}/dp/${j.id}`;
+  if (isAmazonish(j.platform)) return `https://www.${j.host || "amazon.com"}/dp/${j.id}`;
   return (j.url || j.raw).split("#")[0];
 };
 
 function jobRow(j) {
   const s = j.status;
   const known = j.total !== "" && j.total != null;
-  const count = j.items ? plural(j.items, ITEM_NOUN[j.platform]) + (known ? ` / ~${Number(j.total).toLocaleString()}` : "")
+  const count = j.items && j.platform === ASSETS ? `${plural(j.items, "review")} · ${plural(j.photos || 0, "photo")} · ${plural(j.videos || 0, "video")}`
+    : j.items ? plural(j.items, ITEM_NOUN[j.platform]) + (known ? ` / ~${Number(j.total).toLocaleString()}` : "")
     : known && j.platform === "reddit" ? `~${plural(Number(j.total), "comment")}` + (s === "waiting" ? " · waiting" : "")
     : s === "waiting" ? (j.platform === "reddit" && j.id && !j.counted ? "counting…" : "waiting") : "";
   const line = s === "running" ? j.progress
@@ -187,6 +192,8 @@ function render() {
 
 // ---------- settings ----------
 
+const STAR_PLATFORMS = ["amazon", "assets", "trustpilot"];
+
 for (const box of document.querySelectorAll("[data-stars]")) {
   const p = box.dataset.stars;
   box.innerHTML = `<label class="chip"><input type="checkbox" data-all="${p}">All</label>` +
@@ -202,7 +209,7 @@ function fillOptions() {
     if (el.type === "checkbox") el.checked = !!v;
     else el.value = v === 0 && el.placeholder === "All" ? "" : v ?? "";
   }
-  for (const p of ["amazon", "trustpilot"]) {
+  for (const p of STAR_PLATFORMS) {
     const on = options[p].stars.map(Number);
     for (const c of document.querySelectorAll(`[data-star="${p}"]`)) c.checked = on.includes(Number(c.value));
     document.querySelector(`[data-all="${p}"]`).checked = on.length === 5;
@@ -218,27 +225,30 @@ function readOptions() {
     setPath(o, el.dataset.opt, v);
   }
   if (o.amazon.per > 100) o.amazon.per = 100;
+  if (o.assets.per > 100) o.assets.per = 100;
   if (o.pauseMax < o.pauseMin) o.pauseMax = o.pauseMin;
   o.timeoutMin = Math.max(2, o.timeoutMin || 20);
-  for (const p of ["amazon", "trustpilot"])
+  for (const p of STAR_PLATFORMS)
     o[p].stars = [...document.querySelectorAll(`[data-star="${p}"]`)].filter(c => c.checked).map(c => Number(c.value));
   return o;
 }
 
-// Amazon or Trustpilot with no star level ticked would grab nothing.
-const noStars = () => ["amazon", "trustpilot"].filter(p => scope().includes(p) && !options[p].stars.length);
+// Amazon, Amazon Assets or Trustpilot with no star level ticked would grab nothing.
+const noStars = () => STAR_PLATFORMS.filter(p => scope().includes(p) && !options[p].stars.length);
 
-$("opts").addEventListener("input", e => {
+const saveOptions = e => {
   // "All" is handled here, not in a change listener: change fires after input and would undo it.
   const all = e.target.dataset.all;
   if (all) for (const c of document.querySelectorAll(`[data-star="${all}"]`)) c.checked = e.target.checked;
-  for (const p of ["amazon", "trustpilot"])
+  for (const p of STAR_PLATFORMS)
     document.querySelector(`[data-all="${p}"]`).checked = [...document.querySelectorAll(`[data-star="${p}"]`)].every(c => c.checked);
   options = readOptions();
   chrome.storage.local.set({ options });
   const empty = noStars();
   say(empty.length ? `Tick at least one star level for ${empty.map(p => NAMES[p]).join(" and ")}, or it has nothing to grab.` : "", empty.length ? "err" : "");
-});
+};
+$("opts").addEventListener("input", saveOptions);
+$("assets").addEventListener("input", e => { if (e.target.dataset.opt) saveOptions(e); });
 $("resetOpts").addEventListener("click", () => { options = mergeOptions({}); chrome.storage.local.set({ options }); fillOptions(); say("Settings reset.", "ok"); });
 $("settings").addEventListener("toggle", () => { if (mode) remember("settingsOpen:" + mode, $("settings").open ? "1" : "0"); });
 
@@ -268,6 +278,7 @@ async function loadFiles() {
 let files = [];
 async function renderDownload() {
   if (!mode) return;
+  if (mode === ASSETS) return typeof renderAssets === "function" && renderAssets();
   const at = mode, got = await loadFiles();
   if (at !== mode) return;
   files = got;
@@ -307,10 +318,10 @@ $("download").addEventListener("click", async () => {
 
 // Links are filed under their own platform. Pasted on the menu, they open Universal.
 async function addLinks(text) {
-  const r = await send({ cmd: "add", text });
+  const r = await send({ cmd: "add", text, into: mode });
   if (r.error) return say(r.error, "err");
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0), added = sum(r.by), dupes = sum(r.dupes);
-  if (!added && !dupes) return say(mode && mode !== ALL ? `No ${NAMES[mode]} links found in that.` : "No Reddit, YouTube, Amazon, TikTok or Trustpilot links found in that.", "err");
+  if (!added && !dupes) return say(mode === ASSETS ? "No Amazon product links found in that." : mode && mode !== ALL ? `No ${NAMES[mode]} links found in that.` : "No Reddit, YouTube, Amazon, TikTok or Trustpilot links found in that.", "err");
   if (!mode) setMode(ALL, true);
   if (mode === ALL) {
     const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
@@ -327,7 +338,7 @@ $("bar").addEventListener("keydown", e => {
   $("bar").value = "";
 });
 document.addEventListener("paste", e => {
-  if (e.target.closest && e.target.closest("#opts, #fileName, select, textarea")) return;
+  if (e.target.closest && e.target.closest("#opts, #fileName, #assets input, select, textarea")) return;
   const text = (e.clipboardData.getData("text") || "").trim();
   if (!text) return;
   e.preventDefault();
@@ -365,7 +376,7 @@ $("bannerLogin").addEventListener("click", async () => {
   for (const p of scope().filter(waitsLogin)) {
     const j = mine(p).find(x => x.status === "login");
     if (!j) continue;
-    const url = j.platform === "amazon" && j.id ? `https://www.${j.host || "amazon.com"}/product-reviews/${j.id}/` : pageOf(j);
+    const url = isAmazonish(j.platform) && j.id ? `https://www.${j.host || "amazon.com"}/product-reviews/${j.id}/` : pageOf(j);
     await chrome.tabs.create({ url, active: true });
   }
 });
@@ -378,7 +389,7 @@ $("clear").addEventListener("click", async () => {
 
 // ---------- live updates ----------
 
-const platformOfKey = k => k.startsWith("yt_") ? "youtube" : k.startsWith("amz_") ? "amazon" : k.startsWith("tt_") ? "tiktok" : k.startsWith("tp_") ? "trustpilot" : "reddit";
+const platformOfKey = k => k.startsWith("yt_") ? "youtube" : k.startsWith("amza_") ? ASSETS : k.startsWith("amz_") ? "amazon" : k.startsWith("tt_") ? "tiktok" : k.startsWith("tp_") ? "trustpilot" : "reddit";
 let frame = 0, dlTimer = 0;
 const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
 chrome.storage.onChanged.addListener((ch, area) => {

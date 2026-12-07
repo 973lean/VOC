@@ -69,7 +69,8 @@ async function saveThread(job, key, t) {
   if (!t) return;
   await chrome.storage.local.set({ ["d:" + key]: packThread(t) });
   const s = threadSummary(job.platform, t);
-  patchJob(job, { title: s.title || job.title || "", items: s.items, total: s.total ?? "", hidden: s.hidden || 0 });
+  patchJob(job, { title: s.title || job.title || "", items: s.items, total: s.total ?? "", hidden: s.hidden || 0,
+    ...(job.platform === "assets" ? { photos: s.photos, videos: s.videos } : {}) });
 }
 
 // ---------- commands from the page ----------
@@ -82,10 +83,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 async function handle(msg) {
   const p = msg.platform;
   switch (msg.cmd) {
-    case "add": return addLinks(msg.text || "");
+    case "add": return addLinks(msg.text || "", msg.into);
     case "remove": return removeJobs(j => j.key === msg.key);
     case "clear": {
-      const r = await removeJobs(j => !p || j.platform === p);
+      // Universal's Clear all (no platform) clears the CSV platforms; Amazon Assets is cleared from its own page.
+      const r = await removeJobs(j => p ? j.platform === p : PLATFORMS.includes(j.platform));
       for (const q of p ? [p] : PLATFORMS) await setPlatform(q, { on: false, message: "", login: false });
       return r;
     }
@@ -109,7 +111,7 @@ async function handle(msg) {
 }
 
 function hostOf(link) {
-  if (link.platform === "amazon") return amazonLink(link.raw)?.host || "";
+  if (link.platform === "amazon" || link.platform === "assets") return amazonLink(link.raw)?.host || "";
   if (link.platform === "trustpilot") return trustpilotLink(link.raw)?.host || "www.trustpilot.com";
   return "";
 }
@@ -121,11 +123,12 @@ function newJob(link) {
   };
 }
 
-// Links go to their own platform's list, whichever platform's page they were pasted on.
-function addLinks(text) {
+// Links go to their own platform's list, whichever platform's page they were pasted on. Amazon links pasted on the
+// Amazon Assets page ("into" is "assets") go to Amazon Assets.
+function addLinks(text, into) {
   const by = {}, dupes = {};
   for (const token of text.split(/[\s,]+/).filter(Boolean)) {
-    const link = parseLink(token);
+    const link = parseLinkFor(token, into);
     if (!link) continue;
     if (link.platform === "reddit" && !link.id && !/\/s\/[^/]/.test(token)) continue;
     if (jobs.some(j => j.key === link.key)) { dupes[link.platform] = (dupes[link.platform] || 0) + 1; continue; }
@@ -147,7 +150,7 @@ async function removeJobs(test) {
 }
 
 async function start(p) {
-  if (!PLATFORMS.includes(p)) return { error: "Unknown platform" };
+  if (!GRABBERS.includes(p)) return { error: "Unknown platform" };
   for (const j of jobs) if (j.platform === p && j.status === "login") Object.assign(j, { status: "waiting", error: "" });
   saveJobs(true);
   const mine = jobs.filter(j => j.platform === p);
@@ -386,11 +389,11 @@ async function exec(ctx, func, args = []) {
 async function resolveShort(job, ctx) {
   patchJob(job, { progress: "Opening the short link" });
   let landed = await nav(ctx, job.raw);
-  let link = parseLink(landed);
-  if ((!link || !link.id) && job.platform === "amazon") {
+  let link = parseLinkFor(landed, job.platform);
+  if ((!link || !link.id) && (job.platform === "amazon" || job.platform === "assets")) {
     const p = await exec(ctx, amazonProbe);
     if (p.signin) throw fail("Amazon wants you to sign in. Use Open sign-in page to log in, then press Resume.", { login: true });
-    if (p.asin) link = parseLink(`https://www.${p.host}/dp/${p.asin}`);
+    if (p.asin) link = parseLinkFor(`https://www.${p.host}/dp/${p.asin}`, job.platform);
   }
   if (!link || link.platform !== job.platform || !link.id) throw fail("Couldn't tell what that link points to. Open it and paste the full address instead.");
   if (jobs.some(j => j !== job && j.key === link.key)) throw fail("Same as another link in the list", { duplicate: true });
@@ -478,29 +481,41 @@ async function runReddit(job, ctx) {
   return { note };
 }
 
+// Amazon and Amazon Assets: each star level's review list, up to "per" reviews each. Amazon Assets can ask for only the
+// reviews with photos or videos, and read each list twice (most helpful, then newest) to find more of them.
 async function runAmazon(job, ctx) {
   if (!job.id) await resolveShort(job, ctx);
-  const o = options.amazon, key = storeKey(job), host = job.host || "amazon.com";
+  const assets = job.platform === "assets";
+  const o = assets ? options.assets : options.amazon, key = storeKey(job), host = job.host || "amazon.com";
   const per = Math.min(Number(o.per) || 100, 100);
   const store = await storeWith(key), report = [];
   const signin = () => fail("Amazon wants you to sign in. Use Open sign-in page to log in, then press Resume.", { login: true });
-  for (const s of o.stars) {
+  const sorts = assets && o.newest ? ["helpful", "recent"] : ["helpful"];
+  const media = assets && o.media ? "media_reviews_only" : "all_contents";
+  for (const sort of sorts) for (const s of o.stars) {
     if (ctx.stopped) break;
-    const [value, label] = STAR_LISTS[s];
+    const [value, star] = STAR_LISTS[s], label = sort === "recent" ? `${star} newest` : star;
     patchJob(job, { progress: `${label}: opening` });
-    const landed = await nav(ctx, `https://www.${host}/product-reviews/${job.id}/?ie=UTF8&reviewerType=all_reviews&filterByStar=${value}#ctc=${job.id}`);
+    const landed = await nav(ctx, `https://www.${host}/product-reviews/${job.id}/?ie=UTF8&reviewerType=all_reviews&filterByStar=${value}` +
+      (assets ? `&mediaType=${media}&sortBy=${sort}` : "") + `#ctc=${job.id}`);
     if (/\/ap\/signin/.test(landed)) throw signin();
     const res = await exec(ctx, amazonStar, [s, label, per, value]);
     if (res.signin) throw signin();
     if (res.captcha) throw fail("Amazon is showing a CAPTCHA. Use Open sign-in page to solve it, then press Resume.", { login: true });
-    addAmazon(store, { source: AMZ_SOURCE, product: res.product, reviews: res.reviews }, key);
+    // Media only: Amazon may ignore the filter, so reviews without a photo or video are dropped here too.
+    const reviews = assets && o.media ? res.reviews.filter(r => (r.images || []).length || (r.videos || []).length) : res.reviews;
+    const before = store.get(key)?.reviews.size || 0;
+    addAmazon(store, { source: AMZ_SOURCE, product: res.product, reviews }, key);
     await saveThread(job, key, store.get(key));
-    report.push(`${label} ${res.reviews.length}${res.note ? ` (${res.note})` : ""}`);
+    const added = store.get(key).reviews.size - before;
+    report.push(`${label} ${sort === "recent" ? `+${added}` : reviews.length}${res.note ? ` (${res.note})` : ""}`);
     patchJob(job, { note: report.join(" · ") });
     if (!ctx.stopped) await sleep(rand(1500, 3500));
   }
   const t = store.get(key);
-  if (!ctx.stopped && (!t || !t.reviews.size)) throw fail("No reviews found. Make sure you're logged in to Amazon in this browser.");
+  if (!ctx.stopped && (!t || !t.reviews.size))
+    throw fail(assets && o.media ? "No reviews with photos or videos found. Make sure you're logged in to Amazon in this browser."
+      : "No reviews found. Make sure you're logged in to Amazon in this browser.");
   return { note: report.join(" · ") };
 }
 
@@ -538,7 +553,7 @@ async function runTrustpilot(job, ctx) {
   return { note: res.report };
 }
 
-const ENGINES = { youtube: runYouTube, reddit: runReddit, amazon: runAmazon, tiktok: runTikTok, trustpilot: runTrustpilot };
+const ENGINES = { youtube: runYouTube, reddit: runReddit, amazon: runAmazon, assets: runAmazon, tiktok: runTikTok, trustpilot: runTrustpilot };
 
 // ---------- opening the app ----------
 

@@ -1,9 +1,9 @@
-// Stand-ins for the five sites, served over local HTTPS. Chrome is pointed at them with --host-resolver-rules, so the
+// Stand-ins for the five sites (plus Amazon's media servers and the Notion API, for Amazon Assets), served over local HTTPS. Chrome is pointed at them with --host-resolver-rules, so the
 // extension talks to "www.amazon.com.au" etc. exactly as it would for real. They copy the structure the engines rely
 // on (data-hook attributes, __NEXT_DATA__, TikTok's feed endpoints, Reddit's .json and morechildren, the YouTube API),
 // including the awkward cases: ignored star filters, a sign-in wall, a blocked TikTok feed, cards-only Trustpilot pages.
 
-const state = { amazonLoggedIn: false, hits: {} };
+const state = { amazonLoggedIn: false, hits: {}, notion: [] };
 const hit = k => { state.hits[k] = (state.hits[k] || 0) + 1; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const html = body => `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
@@ -15,7 +15,19 @@ const AMZ = {
   B0TEST0002: { title: "Night Serum (star filter in the address is ignored)", counts: { 5: 8, 4: 8, 3: 8, 2: 8, 1: 8 }, ignoresUrlFilter: true },
   B0TEST0003: { title: "Lip Balm (from a short link)", counts: { 5: 5, 4: 5, 3: 5, 2: 5, 1: 5 } },
   B0SIGNIN01: { title: "Sunscreen (needs sign-in)", counts: { 5: 3, 4: 3, 3: 3, 2: 3, 1: 3 }, signin: true },
+  // Amazon Assets: every other review has two photos; every fourth has a video (an .mp4 for 3 stars and up, a
+  // streamed .m3u8 below). 11 reviews with media, 22 photos, 6 videos (2 streamed).
+  B0MEDIA001: { title: "Glow Serum 30ml", counts: { 5: 12, 4: 4, 3: 0, 2: 2, 1: 3 }, media: true },
 };
+const hasMedia = (asin, i) => !!AMZ[asin].media && i % 2 === 0;
+function amzMedia(asin, star, i, id) {
+  if (!hasMedia(asin, i)) return "";
+  const imgs = [1, 2].map(n => `<img data-hook="review-image-tile" src="https://m.media-amazon.com/images/I/IMG${id}-${n}._SY88_.jpg">`).join("");
+  const vid = i % 4 !== 0 ? "" : star >= 3
+    ? `<div class="video-block"><input type="hidden" class="video-url" value="https://m.media-amazon.com/images/S/vse/${id}.mp4"></div>`
+    : `<div data-video-url="https://m.media-amazon.com/images/S/vse/${id}/master.m3u8"></div>`;
+  return `<div class="review-image-tile-section">${imgs}</div>${vid}`;
+}
 const STAR = { five_star: 5, four_star: 4, three_star: 3, two_star: 2, one_star: 1 };
 
 function amzReview(asin, star, i) {
@@ -27,31 +39,35 @@ function amzReview(asin, star, i) {
     <a data-hook="format-strip">Size: 50ml<i class="a-icon-text-separator"></i>Colour: White</a>
     <span data-hook="avp-badge">Verified Purchase</span>
     <span data-hook="review-body"><span>Star ${star} review ${i}. It ${star > 3 ? "soaks in fast and keeps my skin soft all day" : "broke me out and the smell is too strong"}.<br>Second line.</span></span>
+    ${amzMedia(asin, star, i, id)}
     <span data-hook="helpful-vote-statement">${i % 3 === 0 ? "One person found this helpful" : (i % 3) + " people found this helpful"}</span>
   </div>`;
 }
-const amzList = (asin, star, from, n) => {
+// opts: media (only reviews with photos or videos), recent (newest first: the list reversed).
+const amzAll = (asin, star, opts = {}) => {
   const p = AMZ[asin], out = [];
   const stars = star ? [star] : [5, 4, 3, 2, 1];
-  for (const s of stars) for (let i = 0; i < p.counts[s]; i++) out.push([s, i]);
-  return out.slice(from, from + n).map(([s, i]) => amzReview(asin, s, i)).join("");
+  for (const s of stars) for (let i = 0; i < p.counts[s]; i++) if (!opts.media || hasMedia(asin, i)) out.push([s, i]);
+  return opts.recent ? out.reverse() : out;
 };
-const amzTotal = (asin, star) => star ? AMZ[asin].counts[star] : Object.values(AMZ[asin].counts).reduce((a, b) => a + b, 0);
+const amzList = (asin, star, from, n, opts) => amzAll(asin, star, opts).slice(from, from + n).map(([s, i]) => amzReview(asin, s, i)).join("");
+const amzTotal = (asin, star, opts) => amzAll(asin, star, opts).length;
 
-function amazonPage(asin, star) {
-  const p = AMZ[asin], shown = Math.min(10, amzTotal(asin, star));
+function amazonPage(asin, star, opts = {}) {
+  const p = AMZ[asin], shown = Math.min(10, amzTotal(asin, star, opts)), q = `&media=${opts.media ? 1 : ""}&recent=${opts.recent ? 1 : ""}`;
   return html(`
     <a data-hook="product-link" href="/dp/${asin}">${esc(p.title)}</a>
+    ${p.media ? '<img data-hook="cr-product-image" src="https://m.media-amazon.com/images/I/main-' + asin + '.jpg">' : ""}
     <span data-hook="rating-out-of-text">4.4 out of 5</span>
     <div data-hook="total-review-count">2,345 global ratings</div>
     <select name="filterByStar"><option value="all_stars">All</option>${Object.keys(STAR).map(v => `<option value="${v}">${v}</option>`).join("")}</select>
-    <div id="list">${amzList(asin, star, 0, 10)}</div>
-    <span data-hook="show-more-button" class="a-button" style="display:${shown < amzTotal(asin, star) ? "inline-block" : "none"}"><span class="a-button-inner"><input class="a-button-input" type="submit"><span class="a-button-text">Show more reviews</span></span></span>
+    <div id="list">${amzList(asin, star, 0, 10, opts)}</div>
+    <span data-hook="show-more-button" class="a-button" style="display:${shown < amzTotal(asin, star, opts) ? "inline-block" : "none"}"><span class="a-button-inner"><input class="a-button-input" type="submit"><span class="a-button-text">Show more reviews</span></span></span>
     <script>
-      var asin = ${JSON.stringify(asin)}, star = ${star || 0}, shown = ${shown}, total = ${amzTotal(asin, star)};
+      var asin = ${JSON.stringify(asin)}, star = ${star || 0}, shown = ${shown}, total = ${amzTotal(asin, star, opts)}, q = ${JSON.stringify(q)};
       var btn = document.querySelector('[data-hook="show-more-button"]');
       btn.addEventListener("click", function () {
-        fetch("/mock/amz-more?asin=" + asin + "&star=" + star + "&from=" + shown).then(function (r) { return r.text(); }).then(function (t) {
+        fetch("/mock/amz-more?asin=" + asin + "&star=" + star + "&from=" + shown + q).then(function (r) { return r.text(); }).then(function (t) {
           setTimeout(function () {
             document.getElementById("list").insertAdjacentHTML("beforeend", t);
             shown = document.querySelectorAll('[data-hook="review"]').length;
@@ -79,11 +95,13 @@ function amazon(u, res) {
     if (p.signin && !state.amazonLoggedIn) return redirect(res, "/ap/signin?openid.return_to=" + encodeURIComponent(u.href));
     hit("amazon:" + asin);
     const star = STAR[u.searchParams.get("filterByStar")] || 0;
-    return send(res, 200, "text/html", amazonPage(asin, p.ignoresUrlFilter ? 0 : star));
+    const opts = { media: u.searchParams.get("mediaType") === "media_reviews_only", recent: u.searchParams.get("sortBy") === "recent" };
+    if (p.media) hit(`amazon:${asin}:${opts.media ? "media" : "all"}:${opts.recent ? "recent" : "helpful"}`);
+    return send(res, 200, "text/html", amazonPage(asin, p.ignoresUrlFilter ? 0 : star, opts));
   }
   if (u.pathname === "/mock/amz-more") {
     const asin = u.searchParams.get("asin"), star = Number(u.searchParams.get("star")), from = Number(u.searchParams.get("from"));
-    return send(res, 200, "text/html", amzList(asin, star, from, 10));
+    return send(res, 200, "text/html", amzList(asin, star, from, 10, { media: !!u.searchParams.get("media"), recent: !!u.searchParams.get("recent") }));
   }
   if (u.pathname.startsWith("/ap/signin")) return send(res, 200, "text/html", html("<h1>Sign in</h1>"));
   if (/^\/dp\//.test(u.pathname)) return send(res, 200, "text/html", html(`<span id="productTitle">Product</span><input id="ASIN" value="${u.pathname.split("/")[2]}">`));
@@ -291,10 +309,55 @@ function youtube(u, res) {
   return json(res, {}, 404);
 }
 
+// ---------- Amazon's media servers ----------
+
+// Photos are a few bytes named after themselves; an .mp4 is "MP4:<id>"; a stream is a master playlist pointing at a
+// fragmented-MP4 playlist of an init piece and two segments, which join to "INIT|SEG1|SEG2|".
+function media(u, res) {
+  const p = u.pathname;
+  hit("media");
+  if (/^\/images\/I\/.+\.jpg$/.test(p)) return sendBytes(res, "image/jpeg", "JPEG:" + p.split("/").pop());
+  if (/\.mp4$/.test(p) && !/\/(init)\.mp4$/.test(p)) return sendBytes(res, "video/mp4", "MP4:" + p.split("/").pop());
+  if (p.endsWith("/master.m3u8")) return send(res, 200, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nhigh/index.m3u8\n");
+  if (p.endsWith("/high/index.m3u8")) return send(res, 200, "application/vnd.apple.mpegurl", '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4,\nseg1.m4s\n#EXTINF:4,\nseg2.m4s\n#EXT-X-ENDLIST\n');
+  if (p.endsWith("/high/init.mp4")) return sendBytes(res, "video/mp4", "INIT|");
+  if (p.endsWith("/high/seg1.m4s")) return sendBytes(res, "video/iso.segment", "SEG1|");
+  if (p.endsWith("/high/seg2.m4s")) return sendBytes(res, "video/iso.segment", "SEG2|");
+  return send(res, 404, "text/plain", "no such file");
+}
+
+// ---------- the Notion API ----------
+
+// Records every call in state.notion: { method, path, auth, body }. Uploads get ids fu_1, fu_2 ...; pages page_1 ...;
+// blocks blk_1 ... (returned for each appended block, so children can be added under them).
+let notionN = 0;
+function notion(req, u, res) {
+  const chunks = [];
+  req.on("data", c => chunks.push(c));
+  req.on("end", () => {
+    const raw = Buffer.concat(chunks), type = req.headers["content-type"] || "";
+    let body = null;
+    if (/json/.test(type)) { try { body = JSON.parse(raw.toString("utf8")); } catch {} }
+    else if (/multipart/.test(type)) body = { multipart: raw.toString("latin1") };
+    const call = { method: req.method, path: u.pathname, auth: req.headers.authorization || "", version: req.headers["notion-version"] || "", body };
+    state.notion.push(call);
+    if (call.auth !== "Bearer ntn_test") return json(res, { object: "error", code: "unauthorized", message: "API token is invalid." }, 401);
+    let m;
+    if (req.method === "GET" && (m = u.pathname.match(/^\/v1\/pages\/(.+)$/))) return json(res, { object: "page", id: m[1] });
+    if (req.method === "POST" && u.pathname === "/v1/file_uploads") return json(res, { object: "file_upload", id: "fu_" + ++notionN, status: "pending" });
+    if (req.method === "POST" && /^\/v1\/file_uploads\/[^/]+\/send$/.test(u.pathname)) return json(res, { object: "file_upload", status: "uploaded" });
+    if (req.method === "POST" && u.pathname === "/v1/pages") { const id = "page_" + ++notionN; return json(res, { object: "page", id, url: "https://www.notion.so/" + id }); }
+    if (req.method === "PATCH" && /^\/v1\/blocks\/[^/]+\/children$/.test(u.pathname))
+      return json(res, { object: "list", results: (body && body.children || []).map(c => ({ object: "block", id: "blk_" + ++notionN, type: c.type })) });
+    return json(res, { object: "error", code: "object_not_found", message: "Not found" }, 404);
+  });
+}
+
 // ---------- server plumbing ----------
 
 function send(res, status, type, body) { res.writeHead(status, { "content-type": type + "; charset=utf-8", "cache-control": "no-store" }); res.end(body); }
 function json(res, obj, status = 200) { send(res, status, "application/json", JSON.stringify(obj)); }
+function sendBytes(res, type, text) { res.writeHead(200, { "content-type": type, "cache-control": "no-store" }); res.end(Buffer.from(text)); }
 function redirect(res, to) { res.writeHead(302, { location: to }); res.end(); }
 
 function handler(req, res) {
@@ -307,8 +370,10 @@ function handler(req, res) {
   if (host.endsWith("tiktok.com")) return tiktok(u, res);
   if (host.endsWith("trustpilot.com")) return trustpilot(u, res);
   if (host === "www.googleapis.com") return youtube(u, res);
+  if (host === "m.media-amazon.com") return media(u, res);
+  if (host === "api.notion.com") return notion(req, u, res);
   send(res, 404, "text/plain", "unknown host " + host);
 }
 
-const HOSTS = ["www.amazon.com.au", "amzn.to", "www.reddit.com", "www.tiktok.com", "www.trustpilot.com", "uk.trustpilot.com", "www.googleapis.com"];
+const HOSTS = ["www.amazon.com.au", "amzn.to", "www.reddit.com", "www.tiktok.com", "www.trustpilot.com", "uk.trustpilot.com", "www.googleapis.com", "m.media-amazon.com", "api.notion.com"];
 module.exports = { handler, state, HOSTS, AMZ, TT, TP_COUNTS, HIDDEN };

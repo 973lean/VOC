@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../extension/lib/core.js");
 const engines = require("../extension/lib/engines.js");
+const assets = require("../extension/lib/assets.js");
 
 // ---------- fixtures ----------
 
@@ -125,4 +126,113 @@ test("engine functions are self-contained enough to be serialised", () => {
     assert.doesNotThrow(() => new Function("return (" + src + ")"), name);
     for (const outside of ["core.", "chrome.", "patchJob", "parseLink", "addThread"]) assert.ok(!src.includes(outside), `${name} uses ${outside}`);
   }
+});
+
+// ---------- Amazon Assets ----------
+
+const mediaData = () => {
+  const d = amazonData(4);
+  d.product.image = "https://m.media-amazon.com/images/I/main.jpg";
+  d.reviews[0].images = ["https://m.media-amazon.com/images/I/a.jpg", "https://m.media-amazon.com/images/I/b.png"];
+  d.reviews[0].videos = ["https://m.media-amazon.com/images/S/vse/v1.mp4"];
+  d.reviews[4 - 1].images = ["https://m.media-amazon.com/images/I/c.jpg"];
+  d.reviews[2].videos = ["https://m.media-amazon.com/images/S/vse/v2.m3u8"];
+  d.reviews[2].text = "Long ".repeat(900);   // 4,500 characters: more than one Notion text piece
+  return d;
+};
+
+test("Amazon links pasted on the Assets page are filed under Amazon Assets with their own key", () => {
+  const a = core.parseLinkFor("https://www.amazon.com.au/Cream/dp/B0TEST0001/ref=x", "assets");
+  assert.equal(a.platform, "assets");
+  assert.equal(a.key, "amza:B0TEST0001");
+  assert.equal(core.storeKey(a), "amza_B0TEST0001");
+  assert.equal(core.parseLinkFor("https://www.amazon.com.au/dp/B0TEST0001").platform, "amazon");
+  assert.equal(core.parseLinkFor("https://amzn.to/abc", "assets").platform, "assets");
+  assert.equal(core.parseLinkFor("https://www.reddit.com/r/a/comments/abc123/x/", "assets").platform, "reddit");
+});
+
+test("a regrab adds photos and videos to reviews already seen", () => {
+  const store = new Map();
+  core.addAmazon(store, amazonData(2), "amza_B0TEST0001");
+  const d = amazonData(2);
+  d.reviews[1].images = ["https://m.media-amazon.com/images/I/new.jpg"];
+  d.reviews[1].videos = ["https://m.media-amazon.com/v.mp4"];
+  const { added } = core.addAmazon(store, d, "amza_B0TEST0001");
+  assert.equal(added, 0);
+  const r = store.get("amza_B0TEST0001").reviews.get("R1");
+  assert.deepEqual([r.images, r.videos], [["https://m.media-amazon.com/images/I/new.jpg"], ["https://m.media-amazon.com/v.mp4"]]);
+  const s = core.threadSummary("assets", store.get("amza_B0TEST0001"));
+  assert.deepEqual([s.photos, s.videos], [1, 1]);
+  assert.match(core.buildRows("assets", store.get("amza_B0TEST0001"), "lean")[2].Media, /new\.jpg\nhttps:\/\/m\.media-amazon\.com\/v\.mp4/);
+});
+
+test("assetsOf names every photo and video by star rating and review, best reviews first", () => {
+  const t = addOne(core.addAmazon, mediaData(), "amza_B0TEST0001");
+  const { photos, videos } = assets.assetsOf(t);
+  assert.deepEqual(photos.map(a => a.file), ["photos/4star_R3_1.jpg", "photos/1star_R0_1.jpg", "photos/1star_R0_2.png"]);
+  assert.deepEqual(videos.map(a => [a.file, a.stream]), [["videos/3star_R2_1.mp4", true], ["videos/1star_R0_1.mp4", false]]);
+  assert.equal(assets.productFolder(t), "Hydrating Face Cream 50ml (B0TEST0001)");
+  assert.equal(assets.safeName('a/b:c*d?"e<f>|g. '), "a b c d e f g");
+  assert.equal(assets.safeName("CON"), "_CON");
+});
+
+test("reviews.md points at the saved files, or at Amazon for anything not saved", () => {
+  const t = addOne(core.addAmazon, mediaData(), "amza_B0TEST0001");
+  const md = assets.assetsMarkdown(t, new Map([["https://m.media-amazon.com/images/I/c.jpg", "photos/4star_R3_1.jpg"]]), "2026-12-07");
+  assert.match(md, /^# Hydrating Face Cream 50ml\n/);
+  assert.match(md, /\*\*4 reviews · 3 photos · 2 videos\*\* · grabbed 2026-12-07/);
+  assert.match(md, /!\[★★★★☆ Review title 3 \(Buyer 3\)\]\(photos\/4star_R3_1\.jpg\)/);
+  assert.match(md, /\(https:\/\/m\.media-amazon\.com\/images\/I\/a\.jpg\)/);
+  assert.ok(md.indexOf("### ★★★★☆ 4 stars (1)") < md.indexOf("### ★☆☆☆☆ 1 star (1)"));
+  assert.match(md, /Buyer 0 · 2025-03-03 · Australia · Verified purchase · Size: 50ml\* · 📷 2 · 🎥 1/);
+});
+
+test("the Notion page: gallery rows of three, videos, star-level toggles, text split under Notion's limits", () => {
+  const t = addOne(core.addAmazon, mediaData(), "amza_B0TEST0001");
+  const page = assets.notionPage(t, new Map([["https://m.media-amazon.com/images/I/a.jpg", "up-1"]]), "2026-12-07");
+  assert.equal(page.title, "Hydrating Face Cream 50ml");
+  assert.deepEqual(page.cover, { type: "external", external: { url: "https://m.media-amazon.com/images/I/main.jpg" } });
+  const types = page.children.map(b => b.type);
+  assert.deepEqual(types.slice(0, 5), ["callout", "paragraph", "table_of_contents", "heading_1", "column_list"]);
+  const row = page.children[4];
+  assert.equal(row.children.length, 3);
+  assert.deepEqual(row.children[1].children[0].image, { type: "file_upload", file_upload: { id: "up-1" }, caption: row.children[1].children[0].image.caption });
+  const vids = page.children.filter(b => b.type === "video" || (b.type === "paragraph" && /Video:/.test(JSON.stringify(b))));
+  assert.equal(vids.length, 2, "the .mp4 is a video block, the stream a link");
+  const toggles = page.children.filter(b => b.type === "heading_2");
+  assert.deepEqual(toggles.map(b => b.heading_2.rich_text[0].text.content), ["★★★★☆ 4 stars (1)", "★★★☆☆ 3 stars (1)", "★★☆☆☆ 2 stars (1)", "★☆☆☆☆ 1 star (1)"]);
+  assert.ok(toggles.every(b => b.heading_2.is_toggleable && b.children.length === 3));
+  const quote = toggles[1].children[2].quote.rich_text;
+  assert.deepEqual(quote.map(r => r.text.content.length), [2000, 2000, 500]);
+  const chunks = assets.notionChunks(page.children);
+  assert.equal(chunks.length, 1);
+  assert.ok(chunks[0].blocks.every(b => b.type === "column_list" || !b.children), "only column lists keep their children");
+  assert.deepEqual(chunks[0].later.map(l => l.length).filter(Boolean), [3, 3, 3, 3]);
+});
+
+test("notionChunks keeps requests within Notion's limits", () => {
+  const blocks = Array.from({ length: 250 }, (_, i) => ({ object: "block", type: "paragraph", paragraph: { rich_text: assets.richText("x" + i) } }));
+  const chunks = assets.notionChunks(blocks);
+  assert.deepEqual(chunks.map(c => c.blocks.length), [100, 100, 50]);
+});
+
+test("notionId reads a page link or ID; parseM3u8 picks the best stream and its pieces", () => {
+  assert.equal(assets.notionId("https://www.notion.so/team/My-Page-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d?pvs=4"), "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d");
+  assert.equal(assets.notionId("1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"), "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d");
+  assert.equal(assets.notionId("nothing here"), "");
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2400000\nhigh/index.m3u8\n";
+  assert.deepEqual(assets.parseM3u8(master, "https://cdn.example/v/master.m3u8"), { variant: "https://cdn.example/v/high/index.m3u8" });
+  const media = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4,\nseg1.m4s\n#EXTINF:4,\nseg2.m4s\n#EXT-X-ENDLIST\n';
+  assert.deepEqual(assets.parseM3u8(media, "https://cdn.example/v/high/index.m3u8"),
+    { init: "https://cdn.example/v/high/init.mp4", segments: ["https://cdn.example/v/high/seg1.m4s", "https://cdn.example/v/high/seg2.m4s"], encrypted: false });
+  assert.equal(assets.parseM3u8('#EXT-X-KEY:METHOD=AES-128,URI="k"\na.ts', "https://x/").encrypted, true);
+});
+
+test("the HTML for pasting into Notion escapes review text", () => {
+  const d = mediaData();
+  d.reviews[1].text = "<script>alert(1)</script> & more";
+  const html = assets.assetsHtml([addOne(core.addAmazon, d, "amza_B0TEST0001")], "2026-12-07");
+  assert.ok(!html.includes("<script>"));
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; more/);
+  assert.match(html, /<img src="https:\/\/m\.media-amazon\.com\/images\/I\/a\.jpg"/);
 });

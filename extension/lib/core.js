@@ -68,6 +68,7 @@ const COLUMN_SETS = {
   tiktok: { lean: TT_LEAN_COLUMNS, wide: TT_WIDE_COLUMNS },
   trustpilot: { lean: TP_LEAN_COLUMNS, wide: TP_WIDE_COLUMNS },
 };
+COLUMN_SETS.assets = COLUMN_SETS.amazon; // Amazon Assets keeps Amazon's review data, so its reviews.csv has the same columns
 
 // ---------- links ----------
 
@@ -111,8 +112,17 @@ function parseLink(token) {
   return null;
 }
 
+// An Amazon link pasted on the Amazon Assets page: the same product, filed under "assets" with its own key, so the
+// same product can be on both pages. Other links are returned as they are.
+function assetsLink(link) {
+  if (!link || link.platform !== "amazon") return link;
+  return { ...link, platform: "assets", key: "amza:" + (link.id || link.raw) };
+}
+// parseLink, for the page the link is added from ("assets" turns Amazon links into Amazon Assets links).
+const parseLinkFor = (token, into) => into === "assets" ? assetsLink(parseLink(token)) : parseLink(token);
+
 // Where a link's grabbed data lives in the store.
-const storeKey = e => ({ youtube: "yt_", amazon: "amz_", tiktok: "tt_", trustpilot: "tp_" }[e.platform] || "t3_") + e.id;
+const storeKey = e => ({ youtube: "yt_", amazon: "amz_", assets: "amza_", tiktok: "tt_", trustpilot: "tp_" }[e.platform] || "t3_") + e.id;
 
 // ---------- reading thread JSON ----------
 
@@ -494,7 +504,12 @@ function addAmazon(store, data, keyOverride) {
   let added = 0;
   for (const r of data.reviews) {
     const id = r.id || [r.author, r.title, r.date].join("|");
-    if (t.reviews.has(id)) continue;
+    const had = t.reviews.get(id);
+    if (had) {
+      // Seen before: keep it, adding any photos or videos this grab found that the earlier one didn't.
+      for (const f of ["images", "videos"]) if ((r[f] || []).length) had[f] = [...new Set([...(had[f] || []), ...r[f]])];
+      continue;
+    }
     t.reviews.set(id, { ...r, id });
     added++;
   }
@@ -524,7 +539,7 @@ function amzLeanRows(t) {
     rows.push({
       ID: r.id, Type: "review", Product_ID: pid, Parent_ID: pid, Depth: 1, Store: p.host, Author: r.author || "",
       Verified: r.verified ? "yes" : "", Rating: r.rating ?? "", Helpful: r.helpful ?? "", Total_ratings: "", Time: d.time,
-      Title: r.title || "", Text: r.text || "", Variant: r.variant || "", Country: d.country, Media: (r.images || []).join("\n"), Link: r.link || "",
+      Title: r.title || "", Text: r.text || "", Variant: r.variant || "", Country: d.country, Media: [...(r.images || []), ...(r.videos || [])].join("\n"), Link: r.link || "",
     });
   }
   return rows;
@@ -541,7 +556,7 @@ function amzWideRows(t, repeat) {
     rows.push({
       ...(repeat ? productCells : productId),
       Review_link: r.link || "", Review_author: r.author || "", Review_time: d.time, Review_rating: r.rating ?? "",
-      Review_title: r.title || "", Review_text: r.text || "", Review_image: (r.images || []).join("\n"),
+      Review_title: r.title || "", Review_text: r.text || "", Review_image: [...(r.images || []), ...(r.videos || [])].join("\n"),
       Verified: r.verified ? "yes" : "", Helpful: r.helpful ?? "", Variant: r.variant || "", Country: d.country,
       Depth: 1, Review_id: r.id, Parent_id: p.asin,
     });
@@ -708,17 +723,20 @@ function toCsv(rows, COLUMNS) {
 
 // ---------- extension additions ----------
 
+// The platforms that make CSVs (Universal covers these). Amazon Assets grabs like Amazon but has its own page, where the
+// result is downloaded as files and sent to Notion; GRABBERS is every kind of link the service worker can run.
 const PLATFORMS = ["reddit", "youtube", "amazon", "tiktok", "trustpilot"];
-const NAMES = { reddit: "Reddit", youtube: "YouTube", amazon: "Amazon", tiktok: "TikTok", trustpilot: "Trustpilot" };
-const SUBJECT_NOUN = { reddit: "thread", youtube: "video", amazon: "product", tiktok: "video", trustpilot: "company" };
-const ITEM_NOUN = { reddit: "comment", youtube: "comment", amazon: "review", tiktok: "comment", trustpilot: "review" };
+const GRABBERS = [...PLATFORMS, "assets"];
+const NAMES = { reddit: "Reddit", youtube: "YouTube", amazon: "Amazon", tiktok: "TikTok", trustpilot: "Trustpilot", assets: "Amazon Assets" };
+const SUBJECT_NOUN = { reddit: "thread", youtube: "video", amazon: "product", tiktok: "video", trustpilot: "company", assets: "product" };
+const ITEM_NOUN = { reddit: "comment", youtube: "comment", amazon: "review", tiktok: "comment", trustpilot: "review", assets: "review" };
 
 // Lean or Wide rows for one grabbed subject.
 function buildRows(platform, t, layout, repeat) {
   const lean = layout !== "wide";
   switch (platform) {
     case "youtube": return lean ? ytLeanRows(t) : ytWideRows(t, repeat);
-    case "amazon": return lean ? amzLeanRows(t) : amzWideRows(t, repeat);
+    case "amazon": case "assets": return lean ? amzLeanRows(t) : amzWideRows(t, repeat);
     case "tiktok": return lean ? ttLeanRows(t) : ttWideRows(t, repeat);
     case "trustpilot": return lean ? tpLeanRows(t) : tpWideRows(t, repeat);
     default: return lean ? leanRows(t) : threadRows(t, repeat);
@@ -742,6 +760,11 @@ function threadSummary(platform, t) {
   switch (platform) {
     case "youtube": return { title: t.video.title || t.video.id, items: t.comments.size, total: t.video.commentCount };
     case "amazon": return { title: t.product.title || t.product.asin, items: t.reviews.size, total: t.product.ratingCount };
+    case "assets": {
+      const rs = [...t.reviews.values()];
+      return { title: t.product.title || t.product.asin, items: t.reviews.size, total: t.product.ratingCount,
+        photos: rs.reduce((n, r) => n + (r.images || []).length, 0), videos: rs.reduce((n, r) => n + (r.videos || []).length, 0) };
+    }
     case "tiktok": return { title: t.video.title, items: t.comments.size, total: t.video.commentCount };
     case "trustpilot": return { title: t.company.title, items: t.reviews.size, total: t.company.reviewCount };
     default: return { title: t.post.title || t.post.id, items: t.comments.size, total: t.post.num_comments, hidden: openGaps(t).missing };
@@ -772,7 +795,7 @@ const UNIFIED_COLUMNS = [
   "Platform", "Source_ID", "Source_title", "Community", "ID", "Type", "Parent_ID", "Depth", "Author", "Is_owner",
   "Rating", "Likes", "Replies", "Time", "Title", "Text", "Variant", "Country", "Verified", "Link",
 ];
-const LEAN_SUBJECT_ID = { reddit: "Post_ID", youtube: "Video_ID", amazon: "Product_ID", tiktok: "Video_ID", trustpilot: "Company_ID" };
+const LEAN_SUBJECT_ID = { reddit: "Post_ID", youtube: "Video_ID", amazon: "Product_ID", assets: "Product_ID", tiktok: "Video_ID", trustpilot: "Company_ID" };
 
 function unifiedFromLean(platform, rows) {
   const sub = LEAN_SUBJECT_ID[platform], titles = {};
@@ -797,9 +820,9 @@ function unifiedFromLean(platform, rows) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  QUERY, EXCEL_CELL_LIMIT, COLUMN_SETS, youtubeId, amazonLink, parseLink, storeKey, walk, addThread, leanRows, threadRows,
-  openGaps, YT_API_KEY, ytGet, ytFetchVideo, ytLeanRows, ytWideRows, AMZ_SOURCE, addAmazon, amzDate, amzLeanRows, amzWideRows,
+  QUERY, EXCEL_CELL_LIMIT, COLUMN_SETS, youtubeId, amazonLink, parseLink, assetsLink, parseLinkFor, storeKey, walk, addThread, leanRows, threadRows,
+  openGaps, YT_API_KEY, ytGet, ytFetchVideo, ytLeanRows, ytWideRows, AMZ_SOURCE, addAmazon, amzDate, amzProductUrl, amzLeanRows, amzWideRows,
   TT_SOURCE, tiktokLink, addTikTok, ttLeanRows, ttWideRows, TP_SOURCE, trustpilotLink, addTrustpilot, tpLeanRows, tpWideRows,
-  toCsv, PLATFORMS, NAMES, SUBJECT_NOUN, ITEM_NOUN, buildRows, packThread, unpackThread, threadSummary, redditMissing,
+  toCsv, PLATFORMS, GRABBERS, NAMES, SUBJECT_NOUN, ITEM_NOUN, buildRows, packThread, unpackThread, threadSummary, redditMissing,
   UNIFIED_COLUMNS, unifiedFromLean,
 };

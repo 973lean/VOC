@@ -131,6 +131,19 @@ async function amazonStar(want, label, quota, value) {
         var u = i.getAttribute("data-src") || i.src;
         if (u) imgs.push(u.replace(/\._[A-Za-z0-9,_-]+_?\.(jpe?g|png|gif|webp)$/i, ".$1"));
       });
+      // Review videos: Amazon keeps the file's address in a hidden input, a data attribute or the player's markup.
+      var vids = [];
+      var addVid = function (u) {
+        u = String(u || "").replace(/&amp;/g, "&").trim();
+        if (!/^https?:\/\/[^\s"'<>]+\.(mp4|m3u8|webm|mov)(\?[^\s"'<>]*)?$/i.test(u)) return;
+        if (vids.indexOf(u) === -1) vids.push(u);
+      };
+      r.querySelectorAll('input.video-url, [data-video-url], video[src], video source[src], [data-hook*="video"] [data-src]').forEach(function (e) {
+        addVid(e.value || e.getAttribute("data-video-url") || e.getAttribute("src") || e.getAttribute("data-src"));
+      });
+      (r.innerHTML.match(/https?:\/\/[^\s"'<>\\]+?\.(?:mp4|m3u8)(?:\?[^\s"'<>\\]*)?/gi) || []).forEach(addVid);
+      // An .mp4 beats a streaming playlist (.m3u8) of the same video, which takes stitching together.
+      if (vids.some(function (u) { return /\.mp4/i.test(u); })) vids = vids.filter(function (u) { return !/\.m3u8/i.test(u); });
       var link = r.querySelector('a[data-hook="review-title"]');
       out.push({
         id: id, author: author,
@@ -141,6 +154,7 @@ async function amazonStar(want, label, quota, value) {
         text: text,
         helpful: helpful(txt(r.querySelector('[data-hook="helpful-vote-statement"]'))),
         images: imgs.filter(function (u, n) { return imgs.indexOf(u) === n; }),
+        videos: vids,
         link: link && link.getAttribute("href") ? new URL(link.getAttribute("href"), location.href).href : (/^R[A-Z0-9]+$/.test(id) ? location.origin + "/gp/customer-reviews/" + id : "")
       });
     });

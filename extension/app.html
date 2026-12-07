@@ -28,7 +28,7 @@
   <!-- ---------- Universal or one platform ---------- -->
   <div id="view" hidden>
     <div class="namebar">
-      <label for="fileName">File name</label>
+      <label for="fileName" id="fileNameLabel">File name</label>
       <input id="fileName" class="field" type="text" autocomplete="off" spellcheck="false">
       <span class="muted" id="fileExt">.csv</span>
     </div>
@@ -47,12 +47,12 @@
           <li>Or type a link and press <kbd>Enter</kbd></li>
           <li>Duplicates are skipped; &times; removes a link and what it grabbed</li>
           <li data-show="all">Any mix of platforms: each link is filed under its own platform</li>
-          <li data-show="reddit youtube amazon tiktok trustpilot">Links for another platform go to that platform's list</li>
+          <li data-show="reddit youtube amazon tiktok trustpilot assets">Links for another platform go to that platform's list</li>
         </ul>
         <b>Link types</b>
         <ul data-show="reddit all"><li>Reddit thread links, <code>redd.it</code> links and share links (<code>/s/</code>)</li></ul>
         <ul data-show="youtube all"><li>YouTube video, <code>youtu.be</code>, Shorts and live links</li></ul>
-        <ul data-show="amazon all"><li>Amazon product or reviews links from any store (.com, .com.au, .co.uk ...), and <code>amzn.to</code> / <code>a.co</code></li></ul>
+        <ul data-show="amazon assets all"><li>Amazon product or reviews links from any store (.com, .com.au, .co.uk ...), and <code>amzn.to</code> / <code>a.co</code></li></ul>
         <ul data-show="tiktok all"><li>TikTok video links like <code>tiktok.com/@user/video/…</code>, and <code>vm.tiktok.com</code></li></ul>
         <ul data-show="trustpilot all"><li>Trustpilot company pages like <code>trustpilot.com/review/example.com</code>, from any country site</li></ul>
       </span></span></h2>
@@ -67,18 +67,21 @@
           <li><b>Grab all</b> works through every waiting link<span data-show="all"> on every platform</span>; you can walk away</li>
           <li data-show="youtube all">YouTube uses the API: about 1 of your 10,000 free daily units per 100 comments</li>
           <li data-show="reddit amazon tiktok trustpilot all">Reddit, Amazon, TikTok and Trustpilot pages open in a separate <b>worker window</b>, logged in as you</li>
+          <li data-show="assets">Amazon's review pages open in a separate <b>worker window</b>, logged in as you, and every photo, video and review is read from them</li>
           <li>Closing this page doesn't stop it</li>
-          <li data-show="reddit amazon tiktok trustpilot all">If a site asks you to log in, only that platform pauses: use <b>Open sign-in page</b>, log in, then <b>Resume</b></li>
+          <li data-show="reddit amazon tiktok trustpilot assets all">If a site asks you to log in, only that platform pauses: use <b>Open sign-in page</b>, log in, then <b>Resume</b></li>
         </ul>
         <b>Good to know</b>
         <ul>
           <li><b>Stop</b> keeps what each link got; <b>Grab all</b> carries on and merges new items in</li>
           <li>&#8635; on a link grabs it again (new items merge, nothing is duplicated)</li>
           <li data-show="amazon all">Amazon: be logged in; it shows at most 100 reviews per star level</li>
+          <li data-show="assets">Be logged in to Amazon. It shows at most 100 reviews per star level; <b>Also read the newest</b> reads each list a second way to find more</li>
+          <li data-show="assets">When it's done, use <b>Download everything</b> and <b>Send to Notion</b> below</li>
           <li data-show="tiktok all">TikTok: best logged in; if TikTok blocks its comment feed, it scrolls the comments instead (slower)</li>
           <li data-show="reddit all">Reddit: best logged in; hidden "more replies" comments are loaded too</li>
           <li data-show="trustpilot all">Trustpilot: works logged out; if it asks you to log in for more, log in and Resume</li>
-          <li data-show="reddit amazon tiktok trustpilot all">Keep volumes modest: scraping is against these sites' terms</li>
+          <li data-show="reddit amazon tiktok trustpilot assets all">Keep volumes modest: scraping is against these sites' terms</li>
         </ul>
       </span></span></h2>
       <div class="row">
@@ -102,6 +105,18 @@
               <div class="chips" data-stars="amazon"></div>
               <span class="lab">Per star level</span>
               <div class="row"><input class="field num" type="number" min="1" max="100" step="10" data-opt="amazon.per"><span class="muted">reviews, max 100 (Amazon's limit per star)</span></div>
+            </div>
+          </div>
+          <div class="psettings" data-show="assets">
+            <div class="grid">
+              <span class="lab top">Star levels</span>
+              <div class="chips" data-stars="assets"></div>
+              <span class="lab">Per star level</span>
+              <div class="row"><input class="field num" type="number" min="1" max="100" step="10" data-opt="assets.per"><span class="muted">reviews, max 100 (Amazon's limit per list)</span></div>
+              <span class="lab">Which reviews</span>
+              <label class="check"><input type="checkbox" data-opt="assets.media"> Only reviews with photos or videos</label>
+              <span class="lab">More of them</span>
+              <label class="check"><input type="checkbox" data-opt="assets.newest"> Also read the newest (each star level twice, finds more)</label>
             </div>
           </div>
           <div class="psettings" data-show="trustpilot all">
@@ -138,7 +153,7 @@
               <input class="field wide" type="text" spellcheck="false" autocomplete="off" placeholder="Built-in key" data-opt="youtube.key">
             </div>
           </div>
-          <div class="psettings" data-show="reddit amazon tiktok trustpilot all">
+          <div class="psettings" data-show="reddit amazon tiktok trustpilot assets all">
             <p class="ptitle">Worker window <span class="muted" style="font-weight:400">(shared by all platforms)</span></p>
             <div class="grid">
               <span class="lab">Windows at once</span>
@@ -159,7 +174,7 @@
       </details>
     </section>
 
-    <section>
+    <section data-show="reddit youtube amazon tiktok trustpilot all">
       <h2>Download<span class="info" tabindex="0" aria-label="About the CSV">i<span class="tip" role="tooltip">
         <b>Lean</b> (best for AI)
         <ul>
@@ -197,10 +212,64 @@
         <button class="btn primary" id="download">Download CSV</button>
       </div>
     </section>
+
+    <!-- ---------- Amazon Assets: files and Notion ---------- -->
+    <section id="assets" data-show="assets">
+      <h2>Photos, videos and reviews<span class="badge" id="assetCount">0</span><span class="info" tabindex="0" aria-label="About the downloads">i<span class="tip" role="tooltip">
+        <b>Download everything</b>
+        <ul>
+          <li>Saves to your <b>Downloads</b> folder, in the folder named at the top of the page</li>
+          <li>One folder per product: <code>photos/</code>, <code>videos/</code>, <code>reviews.md</code>, <code>reviews.csv</code> and <code>product.jpg</code></li>
+          <li>Files are named by star rating and review, like <code>5star_R1ABC_1.jpg</code>, so they sort by rating</li>
+          <li><code>reviews.md</code> is the whole page with the photos: zip the product folder and use Notion's <b>Import &gt; Markdown</b> to bring it in with the photos</li>
+        </ul>
+        <b>Send to Notion</b>
+        <ul>
+          <li>Makes one page per product under the page you choose: product details, a photo gallery, the videos and every review by star level</li>
+          <li>Needs a Notion integration (once): <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener">notion.so/profile/integrations</a> &gt; <b>New integration</b> &gt; copy its <b>Internal Integration Secret</b></li>
+          <li>Then on the Notion page to put them under: <b>&middot;&middot;&middot;</b> &gt; <b>Connections</b> &gt; add your integration, and paste the page's link here</li>
+          <li>The secret stays in this browser and is only sent to Notion</li>
+        </ul>
+        <b>Copy for Notion</b>
+        <ul>
+          <li>No setup: copies the same page, paste it into any Notion page (photos are shown from Amazon)</li>
+        </ul>
+      </span></span></h2>
+      <p class="muted" id="assetSummary">Nothing grabbed yet</p>
+      <div class="thumbs" id="thumbs"></div>
+      <div id="assetTable"></div>
+
+      <h3 class="sub">Download to your computer</h3>
+      <div class="row">
+        <button class="btn primary" id="assetsDownload">Download everything</button>
+        <button class="btn" id="assetsStop" hidden>Stop</button>
+        <span class="muted" id="dlMsg"></span>
+      </div>
+      <div class="track"><div class="fill" id="dlFill"></div></div>
+
+      <h3 class="sub">Notion</h3>
+      <div class="grid">
+        <span class="lab">Integration secret</span>
+        <input class="field wide" type="password" id="notionToken" autocomplete="off" spellcheck="false" placeholder="ntn_…">
+        <span class="lab">Parent page</span>
+        <input class="field wide" type="text" id="notionParent" autocomplete="off" spellcheck="false" placeholder="Link to the Notion page to put the product pages under">
+        <span class="lab">Photos and videos</span>
+        <label class="check"><input type="checkbox" data-opt="assets.uploads"> Upload them into Notion (otherwise shown from Amazon's servers)</label>
+      </div>
+      <div class="actions">
+        <button class="btn" id="notionCopy">Copy for Notion</button>
+        <span class="spacer"></span>
+        <button class="btn" id="notionStop" hidden>Stop</button>
+        <button class="btn primary" id="notionSend">Send to Notion</button>
+      </div>
+      <p class="hint" id="notionMsg"></p>
+    </section>
   </div>
 </main>
 <script src="lib/core.js"></script>
 <script src="lib/options.js"></script>
+<script src="lib/assets.js"></script>
 <script src="app.js"></script>
+<script src="assets-ui.js"></script>
 </body>
 </html>
