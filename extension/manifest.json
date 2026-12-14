@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VOC",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs, and prepares them for AI analysis.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "downloads", "alarms", "contextMenus", "activeTab"],

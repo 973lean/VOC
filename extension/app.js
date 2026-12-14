@@ -6,7 +6,25 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 const plural = (n, word) => `${Number(n).toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
-const send = msg => chrome.runtime.sendMessage(msg);
+// Where the list lives: this app's own engine, or, in the extension once it is paired with the VOC desktop app, the
+// app's (lib/link.js). Everything below reads and changes the list only through "be".
+const localBackend = {
+  remote: false,
+  get: k => chrome.storage.local.get(k),
+  set: o => chrome.storage.local.set(o),
+  remove: k => chrome.storage.local.remove(k),
+  send: m => chrome.runtime.sendMessage(m),
+  open: url => chrome.tabs.create({ url, active: true }),
+};
+let be = localBackend;
+// Paired but VOC can't be reached (closed, wrong code, versions apart): one list means showing none rather than the
+// extension's own.
+const offlineBackend = why => ({
+  remote: true, offline: true,
+  get: async () => ({}), set: async () => { throw new Error(why); }, remove: async () => {},
+  send: async () => ({ error: why }), open: async () => { throw new Error(why); },
+});
+const send = msg => be.send(msg).catch(e => ({ error: e.message }));
 const ALL = "all";
 const MODES = [ALL, ...PLATFORMS];
 const TITLES = { [ALL]: "Home", ...NAMES };
@@ -246,14 +264,14 @@ const onOptionInput = e => {
   for (const p of ["amazon", "trustpilot"])
     document.querySelector(`[data-all="${p}"]`).checked = [...document.querySelectorAll(`[data-star="${p}"]`)].every(c => c.checked);
   options = readOptions();
-  chrome.storage.local.set({ options });
+  be.set({ options }).catch(e => say(e.message, "err"));
   renderCards();
 };
 $("opts").addEventListener("input", onOptionInput);
 $("limits").addEventListener("input", onOptionInput);
 // Leaving a field shows the value that will actually be used.
 for (const box of [$("opts"), $("limits")]) box.addEventListener("change", e => { if (e.target.type === "number") fillOptions(); });
-$("resetOpts").addEventListener("click", () => { options = mergeOptions({}); chrome.storage.local.set({ options }); fillOptions(); });
+$("resetOpts").addEventListener("click", () => { options = mergeOptions({}); be.set({ options }).catch(e => say(e.message, "err")); fillOptions(); });
 
 // ---------- download ----------
 
@@ -279,7 +297,7 @@ $("repeat").addEventListener("change", () => { remember("repeat:" + mode, $("rep
 async function loadFiles() {
   const layout = $("layout").value, repeat = $("repeat").checked;
   const keys = mine().map(j => ({ p: j.platform, k: storeKey(j) }));
-  const got = await chrome.storage.local.get(keys.map(x => "d:" + x.k));
+  const got = keys.length ? await be.get(keys.map(x => "d:" + x.k)).catch(() => ({})) : {};
   return scope().map(p => {
     const threads = keys.filter(x => x.p === p && got["d:" + x.k]).map(x => unpackThread(got["d:" + x.k]));
     const columns = COLUMN_SETS[p][layout];
@@ -452,7 +470,7 @@ $("bannerLogin").addEventListener("click", async () => {
     const j = mine(p).find(x => x.status === "login");
     if (!j) continue;
     const url = j.platform === "amazon" && j.id ? `https://www.${j.host || "amazon.com"}/product-reviews/${j.id}/` : pageOf(j);
-    await chrome.tabs.create({ url, active: true });
+    await be.open(url);
   }
 });
 
@@ -475,7 +493,6 @@ if (desktop) {
   $("updateBtn").addEventListener("click", () => desktop.installUpdate());
   // Links right-clicked in Chrome, sent here by the extension.
   desktop.onLinksAdded(r => sayAdded(r, true));
-  desktop.linkCode().then(c => { $("linkCode").textContent = c; });
   $("copyCode").addEventListener("click", async () => { await navigator.clipboard.writeText($("linkCode").textContent); say("Copied", "ok"); });
 }
 
@@ -484,7 +501,7 @@ if (desktop) {
 const REPO = "973lean/VOC";
 let notes = [];
 const unsent = () => notes.filter(n => !n.sent);
-const saveNotes = () => chrome.storage.local.set({ notes });
+const saveNotes = () => be.set({ notes }).catch(e => say(e.message, "err"));
 function addNote(text) {
   text = text.trim();
   if (!text) return false;
@@ -578,8 +595,8 @@ async function renderChanges() {
 const platformOfKey = k => k.startsWith("yt_") ? "youtube" : k.startsWith("amz_") ? "amazon" : k.startsWith("tt_") ? "tiktok" : k.startsWith("tp_") ? "trustpilot" : "reddit";
 let frame = 0, dlTimer = 0;
 const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };
-chrome.storage.onChanged.addListener((ch, area) => {
-  if (area !== "local") return;
+chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && !be.remote) onStore(ch); });
+function onStore(ch) {
   if (ch.jobs) jobs = ch.jobs.newValue || [];
   if (ch.run) run = ch.run.newValue || { platforms: [], messages: {}, login: {} };
   if (ch.notes) { notes = ch.notes.newValue || []; renderNotes(); }
@@ -589,18 +606,102 @@ chrome.storage.onChanged.addListener((ch, area) => {
     clearTimeout(dlTimer);
     dlTimer = setTimeout(renderDownload, scope().some(isOn) ? 3000 : 300);
   }
-});
+}
 
-(async () => {
-  const s = await chrome.storage.local.get(["jobs", "run", "options", "notes"]);
+// Shows a backend's list: on start, and when the extension connects to or leaves the desktop app.
+async function useBackend(b) {
+  be = b;
+  document.body.classList.toggle("remote", !!b.remote);
+  document.body.classList.toggle("offline", !!b.offline);
+  const s = await b.get(["jobs", "run", "options", "notes"]);
+  if (be !== b) return;
   notes = s.notes || [];
-  renderNotes();
   jobs = s.jobs || [];
   run = { platforms: [], messages: {}, login: {}, ...(s.run && Array.isArray(s.run.platforms) ? s.run : {}) };
   options = mergeOptions(s.options);
   fillOptions();
+  renderNotes();
+  render();
+  renderDownload();
+}
+
+// ---------- the connection between the extension and the desktop app ----------
+
+const shortId = id => id ? "#" + String(id).slice(0, 4) : "";
+function pill(text, kind) {
+  $("linkPill").hidden = !text;
+  $("linkPillText").textContent = text || "";
+  $("linkPill").className = "linkpill " + (kind || "");
+}
+$("linkPill").addEventListener("click", () => { openSheet("settings"); ($("appCode").offsetParent ? $("appCode") : $("linkCode")).scrollIntoView({ block: "center" }); });
+
+if (desktop) {
+  // The app: its code for the extension, and which extension is connected.
+  desktop.identity().then(i => { $("linkCode").textContent = i.code; $("version").textContent = `VOC ${i.version} · ${shortId(i.id)}`; });
+  desktop.onChrome(c => {
+    const text = !c.connected ? "" : c.ok ? "Chrome" : "Update extension";
+    pill(text, c.ok ? "on" : "warn");
+    $("chromeStatus").textContent = !c.version ? "Not connected"
+      : (c.connected ? (c.ok ? "Connected" : c.api < c.mine ? "Update the extension" : "Update VOC") : "Not connected") + ` · extension ${c.version} ${shortId(c.id)}`;
+  });
+} else {
+  // The extension: paired when VOC's code is saved here; then it shows the app's list and drives the app.
+  let link = null, abort = null, retry = 0, me = null, started = false;
+  const STATUS = { closed: "VOC isn't open", code: "Wrong code", error: "Can't reach VOC" };
+  function linkState(st, app) {
+    const ver = app ? `VOC ${app.app} ${shortId(app.id)}` : "";
+    if (st === "on") { pill(ver, "on"); $("linkStatus").textContent = `Connected · ${ver}`; }
+    else if (st === "update") {
+      const who = app && app.api < VOC_LINK.api ? "Update VOC" : "Update the extension";
+      pill(who, "warn"); $("linkStatus").textContent = `${who} · ${ver}`;
+    } else if (st === "off") { pill(""); $("linkStatus").textContent = "Not paired"; }
+    else { pill(STATUS[st] || STATUS.error, "off"); $("linkStatus").textContent = STATUS[st] || STATUS.error; }
+  }
+  async function connect() {
+    clearTimeout(retry);
+    if (abort) abort.abort();
+    const pair = await linkSettings();
+    if (!pair) { linkState("off"); if (be.remote || !started) await useBackend(localBackend); started = true; return; }
+    me = me || await linkIdentity();
+    link = vocLink(pair.code.trim(), me, pair.port);
+    let app;
+    try { app = await link.ping(); }
+    catch (e) {
+      linkState(e.link);
+      if (!be.remote || be.offline || !started) await useBackend(offlineBackend(STATUS[e.link] || STATUS.error));
+      started = true;
+      retry = setTimeout(connect, 4000);
+      return;
+    }
+    if (app.api !== VOC_LINK.api) { linkState("update", app); await useBackend(offlineBackend("Update needed")); started = true; retry = setTimeout(connect, 30000); return; }
+    const l = link, ctl = abort = new AbortController();
+    await useBackend({
+      remote: true,
+      get: k => l.get(k), set: o => l.set(o), remove: k => l.remove(k), send: m => l.send(m), open: url => l.open(url),
+    });
+    linkState("on", app);
+    started = true;
+    l.events(onStore, ctl.signal).catch(() => {}).then(() => {
+      if (ctl.signal.aborted) return;
+      // The app closed or restarted: say so and keep trying; the list shown stays until it is back.
+      linkState("closed");
+      retry = setTimeout(connect, 2000);
+    });
+  }
+  $("appCode").addEventListener("change", async () => {
+    const code = $("appCode").value.trim(), pair = (await linkSettings()) || {};
+    await chrome.storage.local.set({ appLink: code ? { ...pair, code } : null });
+    connect();
+  });
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch.appLink) connect(); });
+  linkSettings().then(p => { $("appCode").value = p ? p.code : ""; });
+  linkIdentity().then(i => { $("version").textContent = `Extension ${i.version} · ${shortId(i.id)}`; });
+  window.vocConnect = connect;
+}
+
+(async () => {
   setMode(location.hash.slice(1));
-  $("version").textContent = `Version ${chrome.runtime.getManifest().version}`;
+  if (desktop) await useBackend(localBackend); else await window.vocConnect();
   // Just reloaded into a newer version (see checkForUpdate in background.js).
   const { updated } = await chrome.storage.local.get("updated");
   if (updated) { say(`Updated to ${updated.to}`, "ok"); chrome.storage.local.remove("updated"); }

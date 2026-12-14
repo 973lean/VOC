@@ -278,3 +278,16 @@ body.desktop .ext-only, body:not(.desktop) .desk-only { display: none; }
 .change ul { margin: 0; padding-left: 18px; color: var(--ink-2); }
 .change li { padding: 2px 0; }
 .sheethead .seg { padding: 3px; }
+
+/* ---------- connection badge (extension ↔ desktop app) ---------- */
+.linkpill {
+  display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  padding: 5px 12px 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.linkpill:hover { color: var(--ink); }
+.ldot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.linkpill.on .ldot { background: var(--ok); }
+.linkpill.warn .ldot { background: var(--warn); }
+.linkpill.warn { color: var(--ink); }
+.lstate { color: var(--ink-2); }
+body.offline main { opacity: .45; }

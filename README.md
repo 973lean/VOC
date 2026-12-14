@@ -45,9 +45,12 @@ pulls `main` from GitHub every few hours (`-Remove` turns it off).
   `<platform>_<date>.csv`), Lean or Wide, and the row count. CSV columns are identical to `legacy/Comments_to_CSV.html`.
 - **Settings** (top right): YouTube API key, Reddit extra requests, how many windows grab at once, pauses, time limit,
   retries, and (desktop) updates.
-- **Right-click in Chrome** (needs the extension too): right-click a link → **Add link to VOC**, or **Add all supported
-  links on this page**. To send them to the desktop app: copy the code from **VOC → Settings → Chrome**, paste it into
-  the extension's **Settings → VOC app → Code**. VOC must be open; links are only added, never grabbed straight away.
+- **Chrome extension + VOC together**: copy the code from **VOC → Settings → Chrome** into the extension's
+  **Settings → VOC app → Code**. They then share one list: links, settings, notes and progress show on both sides
+  live, and grabs started from Chrome run in VOC (sign-in windows open in VOC too). The top bar shows the link on both
+  sides: **VOC 3.2.x #1a2b** in Chrome, **Chrome** in VOC (Settings shows the extension's version and #ID). If their
+  versions don't work together, both say which one to update. VOC must be open; when it closes, Chrome says
+  **VOC isn't open** and reconnects when it's back. Right-clicked links (**Add link to VOC**) go to VOC's list.
 - **Notes**: press **Ctrl+K**, or just start typing, to jot an idea; **Settings → Notes → Send** turns them into a GitHub
   issue. **Settings → Changes** lists what changed in each version.
 - Prepare for AI is parked in `parked/prepare-for-ai/`.
@@ -68,6 +71,7 @@ npm install && (cd desktop && npm install)
 npm test              # unit tests (shared code)
 npm run test:e2e      # the extension in Chrome for Testing against local mock sites (add -- --headed to watch)
 npm run test:desktop  # the desktop app against the same mocks (on Linux without a display: xvfb-run -a npm run test:desktop)
+npm run test:link     # the extension and the desktop app together (xvfb-run -a on Linux)
 npm run test:update   # the extension's self-update
 ```
 Run the desktop app from source: `cd desktop && npm start`.

@@ -68,7 +68,7 @@ const check = (ok, what) => { console.log(`${ok ? "  ok  " : "  FAIL"} ${what}`)
   check((await post({ origin: "https://evil.example", "x-voc-code": code }, NEW)).status === 403, "a web page is refused");
   check((await post({ "x-voc-code": code }, NEW)).status === 403, "a request that isn't from an extension is refused");
   check((await post({ origin: EXT_ORIGIN, "x-voc-code": "wrong" }, NEW)).status === 403, "a wrong code is refused");
-  const ok = await post({ origin: EXT_ORIGIN, "x-voc-code": code }, [...NEW, "javascript:alert(1)", "https://a b"]);
+  const ok = await post({ origin: EXT_ORIGIN, "x-voc-code": code, "x-voc-ext": `2.8.0 abcd1234 ${require("../../extension/lib/link.js").VOC_LINK.api}` }, [...NEW, "javascript:alert(1)", "https://a b"]);
   await sleep(800);
   check(ok.status === 200 && JSON.parse(ok.body).by.reddit === 1, `the extension's link is accepted: ${ok.status} ${ok.body}`);
   check((await storage(page, "jobs")).jobs.some(j => j.id === "vocadd1"), "the link from Chrome is in the list");

@@ -1,7 +1,7 @@
 {
   "name": "comments-to-csv-desktop",
   "productName": "VOC",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs.",
   "main": "main.js",
   "private": true,

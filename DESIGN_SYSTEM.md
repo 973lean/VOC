@@ -26,7 +26,10 @@ Read before any UI work. The look is calm, spacious and monochrome: one thing ma
 - Spacing: page max-width 920px, 56px top padding, 26–28px between blocks, 14px card gaps.
 
 ## Components
-- **Top bar**: wordmark, tabs (Home + one per platform, a dot shows running/needs-you), right: update pill, settings.
+- **Top bar**: wordmark, tabs (Home + one per platform, a dot shows running/needs-you), right: connection badge,
+  update pill, settings.
+- **Connection badge**: pill with a dot (green connected, amber update needed, grey not reachable) and the other side:
+  "VOC 3.2.4 #1a2b" in Chrome, "Chrome" in the app. Hidden when not paired. Click → Settings.
 - **Page head**: title (+ quiet subtotal), ⋯ menu, Stop (while running), Grab all (only when something waits).
 - **Paste bar**: the big input; pasting anywhere also adds links.
 - **Limits row** (platform tabs): how much that platform grabs, editable in place.

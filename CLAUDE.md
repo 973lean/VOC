@@ -27,13 +27,16 @@ app (main product) and a Chrome extension; both run the same UI and engine.
 - Bump `version` in `extension/manifest.json` with every extension change (the extension's own self-update).
 
 ## Tests
-`npm test` (unit), `npm run test:e2e` (extension), `xvfb-run -a npm run test:desktop` (desktop app). The e2e flow is
+`npm test` (unit), `npm run test:e2e` (extension), `xvfb-run -a npm run test:desktop` (desktop app),
+`xvfb-run -a npm run test:link` (extension paired with the desktop app). The e2e flow is
 shared: `tests/e2e/flow.js`; mock sites in `tests/e2e/mocks.js`. Add checks there with each feature.
 
 ## File map
 - `extension/lib/core.js`: link parsing, row builders, `toCsv`, storage packing. Pure, unit-tested.
 - `extension/lib/engines.js`: functions run inside site pages (one per platform). Self-contained (serialised).
 - `extension/lib/options.js`: grab settings and defaults.
+- `extension/lib/link.js`: the extension ↔ desktop app connection (client, protocol version `VOC_LINK.api`; bump it
+  when the endpoints change). The app's side is the link server in `desktop/main.js`.
 - `extension/background.js`: the engine: job queue, worker windows, runs, retries, sign-in pauses.
 - `extension/app.html|js`, `styles.css`: the UI (Home, platform tabs, dock, Settings / Notes / Changes sheet, menus,
   note capture). `extension/changes.json`: the changelog.

@@ -2,7 +2,7 @@
 // It is the only writer of "jobs", "run" and the "d:<key>" data in chrome.storage.local; the app page reads those
 // and sends commands (add, start, stop, ...) as messages. Each platform's run starts and stops on its own. Progress
 // survives closing the page, and a run interrupted by Chrome stopping the worker carries on from the next waiting job.
-importScripts("lib/core.js", "lib/engines.js", "lib/options.js");
+importScripts("lib/core.js", "lib/engines.js", "lib/options.js", "lib/link.js");
 
 const STAR_LISTS = { 5: ["five_star", "5★"], 4: ["four_star", "4★"], 3: ["three_star", "3★"], 2: ["two_star", "2★"], 1: ["one_star", "1★"] };
 
@@ -615,7 +615,8 @@ async function onMenu(info, tab) {
       text = (r && r.result || []).join(" ");
     } catch { return flash("!", "Couldn't read the links on this page."); }
   }
-  if (options.appCode && !self.ctcIsDesktop) return sendToDesktop(text || "");
+  const pair = self.ctcIsDesktop ? null : await linkSettings();
+  if (pair) return sendToDesktop(text || "", pair);
   const r = addLinks(text || "");
   const added = Object.values(r.by).reduce((a, b) => a + b, 0), dupes = Object.values(r.dupes).reduce((a, b) => a + b, 0);
   const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
@@ -623,17 +624,13 @@ async function onMenu(info, tab) {
   return r;
 }
 
-// Hands the supported links to the VOC desktop app over its local-only connection (127.0.0.1, with the app's code).
-const APP_PORT = 47613;
-async function sendToDesktop(text) {
+// Paired with the VOC desktop app (lib/link.js): right-clicked links go to the app's list.
+async function sendToDesktop(text, pair) {
   const links = [...new Set(text.split(/[\s,]+/).filter(t => { const l = parseLink(t); return l && (l.platform !== "reddit" || l.id || /\/s\/[^/]/.test(t)); }))];
   if (!links.length) { flash("!", "No supported links there"); return { sent: 0 }; }
-  let res;
-  try {
-    res = await fetch(`http://127.0.0.1:${APP_PORT}/add`, { method: "POST", headers: { "content-type": "application/json", "x-voc-code": options.appCode.trim() }, body: JSON.stringify({ links }) });
-  } catch { flash("!", "VOC isn't open"); return { sent: 0, error: "closed" }; }
-  if (res.status === 403) { flash("!", "Wrong VOC code"); return { sent: 0, error: "code" }; }
-  const r = await res.json().catch(() => ({}));
+  let r;
+  try { r = await vocLink(pair.code.trim(), await linkIdentity(), pair.port).add(links); }
+  catch (e) { flash("!", e.message); return { sent: 0, error: e.link }; }
   const added = Object.values(r.by || {}).reduce((x, y) => x + y, 0);
   flash(added ? "+" + added : "0", added ? `Sent ${plural(added, "link")} to VOC` : "Already in VOC");
   return { sent: links.length, added, reply: r };

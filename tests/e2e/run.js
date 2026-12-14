@@ -78,15 +78,16 @@ const check = (ok, what) => { console.log(`${ok ? "  ok  " : "  FAIL"} ${what}`)
     req.on("end", () => { got.push({ origin: req.headers.origin, code: req.headers["x-voc-code"], body }); res.writeHead(200, { "content-type": "application/json" }); res.end('{"by":{"amazon":1},"dupes":{}}'); });
   });
   await new Promise(r => fakeApp.listen(47613, "127.0.0.1", r));
-  await app.evaluate(async () => chrome.storage.local.set({ options: { ...(await chrome.storage.local.get("options")).options, appCode: "testcode" } }));
+  await app.evaluate(() => chrome.storage.local.set({ appLink: { code: "testcode" } }));
   await sleep(300);
   menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.amazon.com.au/dp/B0DESK0001" }, {}));
-  check(menu.sent === 1 && menu.added === 1 && got.length === 1 && got[0].code === "testcode" && /^chrome-extension:\/\//.test(got[0].origin) &&
-    JSON.parse(got[0].body).links[0] === "https://www.amazon.com.au/dp/B0DESK0001", `a right-clicked link goes to the VOC app with its code: ${JSON.stringify(got)}`);
+  check(menu.sent === 1 && menu.added === 1 && got.some(g => g.body.includes("links")) && got[0].code === "testcode" && /^chrome-extension:\/\//.test(got[0].origin) &&
+    JSON.parse(got.find(g => g.body.includes("links")).body).links[0] === "https://www.amazon.com.au/dp/B0DESK0001", `a right-clicked link goes to the VOC app with its code: ${JSON.stringify(got)}`);
   check(!(await storage(app, "jobs")).jobs.some(j => j.id === "B0DESK0001"), "and isn't added to the extension's own list");
   check(await worker.evaluate(() => chrome.action.getBadgeText({})) === "+1", "the toolbar icon shows +1");
   fakeApp.close();
-  await app.evaluate(async () => chrome.storage.local.set({ options: { ...(await chrome.storage.local.get("options")).options, appCode: "" } }));
+  await app.evaluate(() => chrome.storage.local.set({ appLink: null }));
+  await sleep(500);
   await search.close();
   await app.goto(`chrome-extension://${extId}/app.html#reddit`);
   await sleep(1400);

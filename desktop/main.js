@@ -74,6 +74,7 @@ function changed(a, changes) {
   if (!Object.keys(changes).length) return;
   if (a === "local") { if (!flushTimer) flushTimer = setTimeout(flush, 800); }
   for (const w of [main, engine]) if (w && !w.isDestroyed()) w.webContents.send("ctc:storage", changes, a);
+  if (a === "local") streamChanges(changes);
 }
 function storageSet(a, obj) {
   const m = areaOf(a), changes = {};
@@ -110,12 +111,15 @@ ipcMain.handle("ctc:send", (e, msg) => new Promise(resolve => {
 }));
 ipcMain.on("ctc:reply", (e, id, r) => { const f = pending.get(id); pending.delete(id); if (f) f(r); });
 
-// ---------- links from Chrome (the extension's right-click menu) ----------
-// A local-only connection: it listens on 127.0.0.1, answers only requests from a Chrome extension (Origin
-// chrome-extension://) carrying this app's code (shown in Settings, pasted once into the extension), and can only add
-// links to the list: it never starts a grab. Web pages and other computers are refused.
+// ---------- the Chrome extension (extension/lib/link.js) ----------
+// A local-only connection: it listens on 127.0.0.1 and answers only Chrome extensions (Origin chrome-extension://)
+// carrying this app's code (Settings → Chrome). A paired extension shows this app's list and drives it: it reads the
+// storage, changes settings and notes, sends the same commands as the app page, adds right-clicked links, and opens
+// sign-in windows here. Web pages and other computers are refused.
 const http = require("http"), crypto = require("crypto");
-const LINK_PORT = Number(process.env.CTC_LINK_PORT) || 47613;
+const { VOC_LINK } = require(path.join(EXT, "lib", "link.js"));
+const LINK_PORT = Number(process.env.CTC_LINK_PORT) || VOC_LINK.port;
+const CMDS = new Set(["add", "remove", "clear", "start", "stop", "retry", "regrab", "showWorker", "count"]);
 let engineLoaded = new Promise(() => {});
 async function engineSend(msg) {
   // Waits for the engine page, including one being restarted after a crash.
@@ -128,41 +132,110 @@ async function engineSend(msg) {
     engine.webContents.send("ctc:msg", id, msg);
   });
 }
-let linkCode = "";
+
+// This install's code (pasted into the extension) and its short ID (shown on both sides, to tell installs apart).
+let linkCode = "", instanceId = "";
+function readOrMake(name, test, make) {
+  const f = path.join(app.getPath("userData"), name);
+  let v = "";
+  try { v = fs.readFileSync(f, "utf8").trim(); } catch {}
+  if (!test(v)) { v = make(); fs.writeFileSync(f, v); }
+  return v;
+}
 function loadLinkCode() {
-  const f = path.join(app.getPath("userData"), "link-code.txt");
-  try { linkCode = fs.readFileSync(f, "utf8").trim(); } catch {}
-  if (!/^[a-z0-9]{20,}$/.test(linkCode)) {
-    linkCode = crypto.randomBytes(15).toString("base64").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 20).padEnd(20, "x");
-    fs.writeFileSync(f, linkCode);
-  }
+  linkCode = readOrMake("link-code.txt", v => /^[a-z0-9]{20,}$/.test(v),
+    () => crypto.randomBytes(15).toString("base64").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 20).padEnd(20, "x"));
+  instanceId = readOrMake("instance-id.txt", v => /^[0-9a-f]{8}$/.test(v), () => crypto.randomBytes(4).toString("hex"));
 }
 const sameCode = c => { const a = Buffer.from(String(c || "")), b = Buffer.from(linkCode); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+
+// The extension last heard from, and the live event streams open to it.
+let chromeClient = null;
+const streams = new Set();
+function chromeState() {
+  const c = chromeClient;
+  if (!c) return { connected: false };
+  return { connected: streams.size > 0 || Date.now() - c.at < 30000, version: c.version, id: c.id, api: c.api, ok: c.api === VOC_LINK.api, mine: VOC_LINK.api };
+}
+let lastChrome = "";
+function pushChrome() {
+  const s = chromeState(), j = JSON.stringify(s);
+  if (j === lastChrome) return;
+  lastChrome = j;
+  if (main && !main.isDestroyed()) main.webContents.send("ctc:chrome", s);
+}
+setInterval(pushChrome, 10000).unref();
+function streamChanges(changes) {
+  if (!streams.size) return;
+  const out = {};
+  for (const [k, v] of Object.entries(changes)) out[k] = k.startsWith("d:") ? { d: true } : { newValue: v.newValue };
+  const msg = `data: ${JSON.stringify(out)}\n\n`;
+  for (const res of streams) res.write(msg);
+}
+
 function startLinkServer() {
   const server = http.createServer((req, res) => {
-    const reply = (status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
+    const reply = (status, obj) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
     if (!/^chrome-extension:\/\/[a-z]{32}$/.test(req.headers.origin || "")) return reply(403, { error: "refused" });
     if (!sameCode(req.headers["x-voc-code"])) return reply(403, { error: "code" });
-    if (req.method === "GET" && req.url === "/ping") return reply(200, { ok: true, version: app.getVersion() });
-    if (req.method !== "POST" || req.url !== "/add") return reply(404, { error: "not found" });
+    const [version = "", id = "", api = "0"] = String(req.headers["x-voc-ext"] || "").split(" ");
+    chromeClient = { version, id, api: Number(api) || 0, at: Date.now() };
+    pushChrome();
+    const url = req.url.split("?")[0];
+    if (req.method !== "POST") return reply(404, { error: "not found" });
+    if (url === "/ping") return reply(200, { ok: true, app: app.getVersion(), id: instanceId, api: VOC_LINK.api });
+    // Anything beyond saying hello needs the same protocol version on both sides.
+    if (chromeClient.api !== VOC_LINK.api) return reply(409, { error: "update", api: VOC_LINK.api });
+    if (url === "/events") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      res.write(": connected\n\n");
+      streams.add(res);
+      const beat = setInterval(() => res.write(": \n\n"), 15000);
+      req.on("close", () => { clearInterval(beat); streams.delete(res); chromeClient.at = Date.now(); pushChrome(); });
+      pushChrome();
+      return;
+    }
     let body = "";
     req.setEncoding("utf8");
-    req.on("data", d => { body += d; if (body.length > 1e6) req.destroy(); });
+    req.on("data", d => { body += d; if (body.length > 5e6) req.destroy(); });
     req.on("end", async () => {
-      let links = [];
-      try { links = JSON.parse(body).links; } catch {}
-      if (!Array.isArray(links)) return reply(400, { error: "bad request" });
-      // Each entry is one http(s) address without spaces; at most 2,000 per request.
-      links = links.filter(u => typeof u === "string" && /^https?:\/\/\S+$/i.test(u) && u.length < 2048).slice(0, 2000);
-      const r = links.length ? await engineSend({ cmd: "add", text: links.join(" ") }) : { by: {}, dupes: {} };
-      if (main && !main.isDestroyed()) main.webContents.send("ctc:added", r);
-      reply(200, r);
+      let b = {};
+      try { b = JSON.parse(body) || {}; } catch { return reply(400, { error: "bad request" }); }
+      if (url === "/get") return reply(200, storageGet("local", Array.isArray(b.keys) ? b.keys.map(String) : b.keys == null ? null : String(b.keys)));
+      if (url === "/set") {
+        // Only what the app page itself changes: settings and notes. The engine owns the rest.
+        const obj = {};
+        for (const k of ["options", "notes"]) if (b.obj && k in b.obj) obj[k] = b.obj[k];
+        storageSet("local", obj);
+        return reply(200, {});
+      }
+      if (url === "/remove") { storageRemove("local", (Array.isArray(b.keys) ? b.keys : [b.keys]).filter(k => k === "updated")); return reply(200, {}); }
+      if (url === "/send") {
+        if (!b.msg || !CMDS.has(b.msg.cmd)) return reply(400, { error: "bad request" });
+        return reply(200, await engineSend(b.msg));
+      }
+      if (url === "/open") {
+        if (typeof b.url !== "string" || !/^https?:\/\/\S+$/i.test(b.url)) return reply(400, { error: "bad request" });
+        siteWindow({ url: b.url, width: 1200, height: 900 }, false).show();
+        return reply(200, {});
+      }
+      if (url === "/add") {
+        if (!Array.isArray(b.links)) return reply(400, { error: "bad request" });
+        // Each entry is one http(s) address without spaces; at most 2,000 per request.
+        const links = b.links.filter(u => typeof u === "string" && /^https?:\/\/\S+$/i.test(u) && u.length < 2048).slice(0, 2000);
+        const r = links.length ? await engineSend({ cmd: "add", text: links.join(" ") }) : { by: {}, dupes: {} };
+        if (main && !main.isDestroyed()) main.webContents.send("ctc:added", r);
+        return reply(200, r);
+      }
+      reply(404, { error: "not found" });
     });
   });
   server.on("error", e => console.error("link server", e.message));
   server.listen(LINK_PORT, "127.0.0.1");
 }
 ipcMain.handle("ctc:link-code", () => linkCode);
+ipcMain.handle("ctc:identity", () => ({ code: linkCode, id: instanceId, version: app.getVersion() }));
+ipcMain.handle("ctc:chrome-state", () => chromeState());
 
 // ---------- worker windows and tabs (chrome.windows / chrome.tabs) ----------
 // A "tab" is a window's webContents; its id is the webContents id.

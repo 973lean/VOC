@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.2",
+    "date": "2026-12-14",
+    "items": [
+      "The Chrome extension and VOC share one list once paired (paste VOC's code into the extension)",
+      "Links, settings, notes and progress show on both sides live; grabs started in Chrome run in VOC",
+      "Both show they're connected, to which install, and say which one to update if their versions differ",
+      "Downloads work from either side"
+    ]
+  },
+  {
     "version": "3.1",
     "date": "2026-12-14",
     "items": [

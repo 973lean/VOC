@@ -12,6 +12,7 @@ Read before UI work; move items to Done with each release (and add the user-visi
   on the saved page and mocks; the click fallback covers it).
 
 ## Done
+- 3.2: the extension and the app share one list once paired; connection badge and #IDs on both sides; version check.
 - 3.1: right-click in Chrome sends links to VOC (local-only connection with a code); notes capture (Ctrl+K / type anywhere) and Send to GitHub issue; Settings → Changes; Install button; one ⋯ menu
   and right-click; rows update in place; two-line titles; state-not-instructions messages; version from package.json.
 - 3.0: Windows desktop app with auto-update; renamed VOC; Home + platform tabs; limits on each tab; Amazon's new

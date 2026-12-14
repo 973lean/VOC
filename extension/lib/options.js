@@ -11,7 +11,6 @@ const DEFAULT_OPTIONS = {
   timeoutMin: 20,   // an item taking longer is stopped, keeping what it got
   retries: 2,
   window: "normal", // "normal" (opens behind your windows) or "minimized"
-  appCode: "",      // extension: the VOC desktop app's code (its Settings); when set, right-clicked links go to the app
 };
 
 function mergeOptions(o = {}) {

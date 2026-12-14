@@ -12,6 +12,7 @@
   <div class="brand"><span class="mark" aria-hidden="true"></span>VOC</div>
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <div class="tools">
+    <button class="linkpill" id="linkPill" hidden><span class="ldot"></span><span id="linkPillText"></span></button>
     <button class="pill" id="updateBtn" hidden>Restart to update</button>
     <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   </div>
@@ -98,6 +99,7 @@
         <h3>Chrome</h3>
         <div class="grid">
           <span class="lab">Code</span><div class="pair"><code id="linkCode"></code><button type="button" class="btn ghost small" id="copyCode">Copy</button></div>
+          <span class="lab">Status</span><span id="chromeStatus" class="lstate"></span>
         </div>
       </div>
 
@@ -114,7 +116,8 @@
       <div class="ext-only">
         <h3>VOC app</h3>
         <div class="grid">
-          <span class="lab">Code</span><input class="field" type="text" spellcheck="false" autocomplete="off" placeholder="From VOC → Settings" data-opt="appCode">
+          <span class="lab">Code</span><input class="field" id="appCode" type="text" spellcheck="false" autocomplete="off" placeholder="From VOC → Settings">
+          <span class="lab">Status</span><span id="linkStatus" class="lstate"></span>
         </div>
       </div>
 
@@ -150,6 +153,7 @@
 
 <script src="lib/core.js"></script>
 <script src="lib/options.js"></script>
+<script src="lib/link.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

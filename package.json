@@ -8,7 +8,8 @@
     "test:e2e": "node tests/e2e/run.js",
     "test:update": "node tests/e2e/update.js",
     "icons": "node tools/make-icons.js",
-    "test:desktop": "node tests/e2e/desktop.js"
+    "test:desktop": "node tests/e2e/desktop.js",
+    "test:link": "node tests/e2e/link.js"
   },
   "devDependencies": {
     "puppeteer": "^24.43.1"
