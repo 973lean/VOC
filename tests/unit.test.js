@@ -126,3 +126,11 @@ test("engine functions are self-contained enough to be serialised", () => {
     for (const outside of ["core.", "chrome.", "patchJob", "parseLink", "addThread"]) assert.ok(!src.includes(outside), `${name} uses ${outside}`);
   }
 });
+
+test("the desktop app's TikTok capture is the same as the extension's", () => {
+  const fs = require("fs"), path = require("path");
+  const strip = s => s.replace(/\s+/g, "");
+  const ext = fs.readFileSync(path.join(__dirname, "../extension/content/tiktok-capture.js"), "utf8");
+  const desk = fs.readFileSync(path.join(__dirname, "../desktop/worker-preload.js"), "utf8");
+  assert.ok(strip(desk).includes(strip(ext)), "desktop/worker-preload.js must contain extension/content/tiktok-capture.js");
+});

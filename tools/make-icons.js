@@ -38,3 +38,6 @@ function png(size) {
 const out = path.join(__dirname, "..", "extension", "icons");
 for (const s of [16, 32, 48, 128]) fs.writeFileSync(path.join(out, `icon${s}.png`), png(s));
 console.log("icons written to", out);
+// The desktop app's icon (electron-builder makes the Windows .ico from it).
+fs.mkdirSync(path.join(__dirname, "..", "desktop", "build"), { recursive: true });
+fs.writeFileSync(path.join(__dirname, "..", "desktop", "build", "icon.png"), png(512));

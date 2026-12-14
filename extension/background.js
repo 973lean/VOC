@@ -389,7 +389,7 @@ async function resolveShort(job, ctx) {
   let link = parseLink(landed);
   if ((!link || !link.id) && job.platform === "amazon") {
     const p = await exec(ctx, amazonProbe);
-    if (p.signin) throw fail("Amazon wants you to sign in. Use Open sign-in page to log in, then press Resume.", { login: true });
+    if (p.signin) throw fail("Amazon wants you to sign in. Press Sign in, log in, then press Resume.", { login: true });
     if (p.asin) link = parseLink(`https://www.${p.host}/dp/${p.asin}`);
   }
   if (!link || link.platform !== job.platform || !link.id) throw fail("Couldn't tell what that link points to. Open it and paste the full address instead.");
@@ -483,7 +483,7 @@ async function runAmazon(job, ctx) {
   const o = options.amazon, key = storeKey(job), host = job.host || "amazon.com";
   const per = Math.min(Number(o.per) || 100, 100);
   const store = await storeWith(key), report = [];
-  const signin = () => fail("Amazon wants you to sign in. Use Open sign-in page to log in, then press Resume.", { login: true });
+  const signin = () => fail("Amazon wants you to sign in. Press Sign in, log in, then press Resume.", { login: true });
   for (const s of o.stars) {
     if (ctx.stopped) break;
     const [value, label] = STAR_LISTS[s];
@@ -492,7 +492,7 @@ async function runAmazon(job, ctx) {
     if (/\/ap\/signin/.test(landed)) throw signin();
     const res = await exec(ctx, amazonStar, [s, label, per, value]);
     if (res.signin) throw signin();
-    if (res.captcha) throw fail("Amazon is showing a CAPTCHA. Use Open sign-in page to solve it, then press Resume.", { login: true });
+    if (res.captcha) throw fail("Amazon is showing a CAPTCHA. Press Sign in, solve it, then press Resume.", { login: true });
     addAmazon(store, { source: AMZ_SOURCE, product: res.product, reviews: res.reviews }, key);
     await saveThread(job, key, store.get(key));
     report.push(`${label} ${res.reviews.length}${res.note ? ` (${res.note})` : ""}`);
@@ -525,14 +525,14 @@ async function runTikTok(job, ctx) {
 async function runTrustpilot(job, ctx) {
   const o = options.trustpilot, key = storeKey(job);
   const landed = await nav(ctx, job.url);
-  if (!/\/review\//.test(landed)) throw fail("Trustpilot didn't open the company page. Use Open sign-in page to log in, then press Resume.", { login: true });
+  if (!/\/review\//.test(landed)) throw fail("Trustpilot didn't open the company page. Press Sign in, log in, then press Resume.", { login: true });
   const res = await exec(ctx, trustpilotRun, [o.stars, Number(o.per) || 0]);
   if (res.error) throw fail(res.error);
   const store = await storeWith(key);
   addTrustpilot(store, { source: TP_SOURCE, company: res.company, reviews: res.reviews }, key);
   await saveThread(job, key, store.get(key));
   patchJob(job, { note: res.report });
-  if (res.blocked === "login") throw fail("Trustpilot wants you to log in for more. Use Open sign-in page to log in, then press Resume; new reviews merge in.", { login: true });
+  if (res.blocked === "login") throw fail("Trustpilot wants you to log in for more. Press Sign in, log in, then press Resume; new reviews merge in.", { login: true });
   if (res.blocked === "rate") throw fail("Trustpilot is limiting requests; what it got is kept", { transient: true, wait: 90000 });
   if (!res.reviews.length && !ctx.stopped) throw fail("No reviews found on that page.");
   return { note: res.report };

@@ -22,7 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const app = await browser.newPage();
   await app.goto(`chrome-extension://${extId}/app.html`);
   await sleep(500);
-  check(await app.$eval("#version", e => e.textContent) === `Version ${from}`, `the menu shows the version (${from})`);
+  check(await app.$eval("#version", e => e.textContent) === `Version ${from}`, `the settings show the version (${from})`);
   await app.goto(`chrome-extension://${extId}/app.html#amazon`);
   await sleep(300);
 
@@ -44,7 +44,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const page = await reopened.page();
     await sleep(1500);
     check(await page.evaluate(() => chrome.runtime.getManifest().version) === to, `running version ${to} now`);
-    check(await page.$eval("#status", e => e.textContent) === `Updated from version ${from} to ${to}.`, "it says it was updated");
+    check(await page.$eval("#status", e => e.textContent) === `Updated to ${to}`, "it says it was updated");
   }
 
   // A version it already tried isn't tried again (guards against reloading every minute). The check runs on the

@@ -1,2 +1,4 @@
 node_modules/
 tests/e2e/out/
+desktop/dist/
+desktop/update-config.json

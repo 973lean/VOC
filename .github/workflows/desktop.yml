@@ -1,0 +1,45 @@
+# Builds the Windows desktop app on every push to main that touches it, and publishes it as a GitHub Release.
+# Installed apps find the new release, download it in the background, and install it on restart.
+# The version is 3.0.<run number>, so every build is newer than the last: no manual version bumps.
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "extension/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Set the version
+        run: npm version "3.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Give the app its update token
+        env:
+          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+        run: |
+          if [ -z "$UPDATE_TOKEN" ]; then echo "::warning::No UPDATE_TOKEN secret: this build can't update itself. See README (Desktop app, Updates)."; fi
+          node -e "require('fs').writeFileSync('update-config.json', JSON.stringify({ token: process.env.UPDATE_TOKEN || '' }))"
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --publish always

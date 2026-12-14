@@ -1,57 +1,82 @@
-# Comments to CSV (Chrome extension)
+# Comments to CSV
 
-Paste links from Reddit, YouTube, Amazon, TikTok and Trustpilot → **Grab all** → walk away → download a CSV per platform.
+Paste links from Reddit, YouTube, Amazon, TikTok and Trustpilot → **Grab all** → download a CSV per platform.
+It comes as a **Windows desktop app** (recommended) and as a Chrome extension; both run the same code.
 
-## Install (Chrome or Edge)
-1. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**.
-2. **Load unpacked** → choose the `extension` folder.
-3. Click the toolbar icon to open the app. Be logged in to Amazon (required), and ideally TikTok and Reddit, in this browser.
+## Desktop app (Windows)
 
-**Updates:** the extension checks its folder every minute and reloads itself when the files there are a newer version
-(bump `version` in `extension/manifest.json` with each change), once nothing is being grabbed. To pull new versions
-from GitHub automatically, run once: `powershell -ExecutionPolicy Bypass -File toolsuto-update.ps1` (add `-Remove` to
-turn it off). Grabbed data is kept across updates.
+**Install**
+1. Open the repo's **Releases** page on GitHub and download the newest `Comments-to-CSV-Setup-….exe`.
+2. Run it. The first time, Windows may say "Windows protected your PC": click **More info → Run anyway**
+   (the app isn't code-signed). It installs for you only and needs no admin rights.
+
+**Sign in once.** Sites open inside the app, not in your browser. When Amazon (or TikTok, Reddit, Trustpilot) wants a
+login, a banner appears: press **Sign in**, log in in the window that opens, close it, press **Resume**. The app
+remembers the login.
+
+**Updates are automatic.** Every push to `main` builds a new version (GitHub Actions → *Desktop app*). The app checks
+every 30 minutes, downloads it in the background, then shows **Restart to update** in the top bar (it also installs by
+itself the next time you close the app). **Settings → Updates → Check now** checks straight away.
+
+**One-time setup so installed apps can update** (the repo is private, so the app needs a read-only key):
+1. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token**. Name it `Comments to CSV updates`, expiry as long as allowed (or none), **Repository access:
+   Only select repositories → comments-to-csv**, **Permissions → Contents: Read-only**. Generate and copy it.
+2. The repo → **Settings → Secrets and variables → Actions → New repository secret**: name `UPDATE_TOKEN`, paste the
+   token, **Add secret**.
+3. The repo → **Actions → Desktop app → Run workflow** (or push anything to `main`). Install the build this makes;
+   from then on it updates itself. Builds made before the secret existed can't update: install the next one by hand once.
+   When the token expires, make a new one, replace the secret, and install the next build by hand once.
+
+## Chrome extension
+1. `chrome://extensions` → **Developer mode** on → **Load unpacked** → the `extension` folder.
+2. Click the toolbar icon. Log in to Amazon (required), and ideally TikTok and Reddit, in Chrome.
+
+It reloads itself when the folder holds a newer version; `powershell -ExecutionPolicy Bypass -File tools\auto-update.ps1`
+pulls `main` from GitHub every few hours (`-Remove` turns it off).
 
 ## Use
-- **Menu**: **Universal** (every platform at once) or one platform on its own. Pasting a list on the menu opens Universal.
-- **Universal**: paste any mix of links; they're grouped by platform. **Grab all** starts every platform, **Download**
-  saves one CSV per platform. Settings for every platform sit in one collapsible row.
-- **A platform's page**: only that platform's links, its **Grab all** / **Stop** / **Retry failed**, its settings in a
-  collapsible row, and its own CSV. Links for other platforms pasted here are filed under their own platform.
-- Platforms run side by side and each finishes, stops or waits for a login on its own. Amazon, TikTok, Trustpilot and
-  Reddit open in a separate *worker window* logged in as you; YouTube uses the API. Closing the page doesn't stop a run.
-  If a site wants a login or CAPTCHA, that platform pauses: deal with it in the worker window, then **Resume**.
-- **Right-click** any supported link and choose **Add link to Comments to CSV**, or on any page **Add all supported
-  links on this page** (on a Reddit search page that adds every thread, skipping subreddit and user links). The toolbar
-  icon briefly shows how many were added.
-- **Reddit comment counts before grabbing**: added threads show their title and comment count straight away
-  ("~157 comments · waiting"), and the Reddit page shows the total ("Reddit reports about 1,234 comments in 12 threads").
-- CSVs: Lean or Wide, identical columns to `legacy/Comments_to_CSV.html`. Type a **File name** at the top of the page
-  (used as-is on a platform's page, as a prefix in Universal: `skincare_reddit.csv`); blank gives
-  `<platform>_<date>.csv`. The Download button shows how many rows the CSV will have.
-- Prepare for AI (filtering for an LLM chat) is parked in `parked/prepare-for-ai/`; see its README to bring it back.
+- **Home**: paste any mix of links; each goes to its platform. A card per platform shows its links, how much it
+  grabs, and progress. **Grab all** starts everything; **Download** saves one CSV per platform.
+- **A platform's tab**: its links, **Grab all / Stop / Retry failed**, and right under the paste bar how much it grabs
+  (Amazon and Trustpilot: reviews per star and which stars; TikTok: comments per video and replies; Reddit: hidden
+  comments). Hover a link for ↻ (grab again) and × (remove).
+- **The dock** at the bottom: file name (as-is on a tab, a prefix on Home: `skincare_reddit.csv`; blank gives
+  `<platform>_<date>.csv`), Lean or Wide, and the row count. CSV columns are identical to `legacy/Comments_to_CSV.html`.
+- **Settings** (top right): YouTube API key, Reddit extra requests, how many windows grab at once, pauses, time limit,
+  retries, and (desktop) updates.
+- Extension only: right-click a link → **Add link to Comments to CSV**, or **Add all supported links on this page**.
+- Prepare for AI is parked in `parked/prepare-for-ai/`.
 
 ## Layout
-- `extension/lib/core.js`: link parsing, row builders, `toCsv` (lifted unchanged from the original tool) + storage packing (and the combined layout the parked Prepare for AI uses).
-- `extension/lib/engines.js`: code run inside the worker tab (the old bookmarklet grabbers without overlay/clipboard).
-- `extension/background.js`: job queue, worker windows, per-platform engines, retries, pause/resume, login detection.
-- `extension/app.*`: the menu, Universal and platform pages.
+- `extension/lib/core.js`: link parsing, row builders, `toCsv` (lifted unchanged from the original tool), storage packing.
+- `extension/lib/engines.js`: code run inside the site pages (the old bookmarklet grabbers).
+- `extension/background.js`: the engine: job queue, worker windows, per-platform runs, retries, pause/resume, logins.
+- `extension/app.*`: the app page (Home, platform tabs, settings), shared by the extension and the desktop app.
+- `desktop/`: the Electron app. `main.js` provides the `chrome.*` APIs the shared code uses (`renderer/desktop-shim.js`
+  turns them back into `chrome.*`), runs `background.js` in a hidden window, opens sites in windows that share one
+  logged-in session, saves CSVs to Downloads, and updates itself (`electron-updater`, GitHub Releases).
+- `.github/workflows/desktop.yml`: builds and publishes the Windows installer on every push to `main`.
 
 ## Tests
 ```
-npm install
-npm test            # unit tests (shared code)
-npm run test:e2e    # loads the extension in Chrome for Testing against local mock sites (add -- --headed to watch)
-npm run test:update # the self-update: raises the version on disk and checks it reloads
+npm install && (cd desktop && npm install)
+npm test              # unit tests (shared code)
+npm run test:e2e      # the extension in Chrome for Testing against local mock sites (add -- --headed to watch)
+npm run test:desktop  # the desktop app against the same mocks (on Linux without a display: xvfb-run -a npm run test:desktop)
+npm run test:update   # the extension's self-update
 ```
+Run the desktop app from source: `cd desktop && npm start`.
 
 ## Known risks
 - Engines were verified against **mock** sites built to match the selectors/endpoints the bookmarklets used; the real
   sites may need selector or endpoint tweaks on first use. Reddit hidden comments use `/api/morechildren` and fall back
   to per-comment pages if Reddit refuses.
-- TikTok's scroll fallback needs the worker window to render; if TikTok grabs come back short, keep it visible.
+- Extension only: TikTok's scroll fallback needs the worker window to render; if TikTok grabs come back short, keep it
+  visible. The desktop app keeps its windows rendering when they're covered or minimised.
 - Amazon moved reviews to a new page (`/portal/customer-reviews/`, Dec 2026). The engine reads that page's built-in
   review data and follows its next-page address, and falls back to clicking **Load more reviews** if that stops working;
   the old page layout is still supported for marketplaces that haven't switched.
 - Amazon caps lists at 100 reviews per star filter. Scraping is against these sites' terms: keep volumes modest.
-- The YouTube key is built in as a default (change it in Grab settings); anyone with a copy of the extension can use it.
+- The YouTube key is built in as a default (change it in Settings); anyone with a copy of the app can use it. The update
+  token is built into the desktop app too: it can only read this repo, which the app's own files already contain.

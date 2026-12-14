@@ -7,198 +7,112 @@
 <link rel="icon" href="icons/icon32.png">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-mode="">
-<div class="band" aria-hidden="true"></div>
+<body data-mode="all">
+<header class="topbar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Comments to CSV</div>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="tools">
+    <button class="pill" id="updateBtn" hidden>Restart to update</button>
+    <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
+</header>
+
+<div class="banner" id="banner" hidden>
+  <span id="bannerText"></span>
+  <span class="spacer"></span>
+  <button class="btn ghost small" id="bannerLogin">Sign in</button>
+  <button class="btn primary small" id="bannerResume">Resume</button>
+</div>
+
 <main>
-  <div id="top">
-    <button class="iconbtn" id="back" hidden aria-label="Back to the menu" title="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button>
-    <h1><span id="modeIco" aria-hidden="true"></span><span id="heading">Comments to CSV</span></h1>
+  <div class="head">
+    <h1 id="heading">Home</h1>
+    <div class="acts">
+      <button class="btn ghost" id="showWorker" hidden>Show window</button>
+      <button class="btn ghost" id="retry" hidden>Retry failed</button>
+      <button class="btn ghost" id="stop" hidden>Stop</button>
+      <button class="btn primary" id="grab">Grab all</button>
+    </div>
+  </div>
+  <div class="track"><div class="fill" id="fill"></div></div>
+
+  <input id="bar" class="paste" type="text" autocomplete="off" spellcheck="false" placeholder="Paste links">
+
+  <div class="limits" id="limits">
+    <div class="limit" data-for="amazon">
+      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" max="100" step="10" data-opt="amazon.per"></label>
+      <div class="chips" data-stars="amazon"></div>
+    </div>
+    <div class="limit" data-for="trustpilot">
+      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" step="20" placeholder="All" data-opt="trustpilot.per"></label>
+      <div class="chips" data-stars="trustpilot"></div>
+    </div>
+    <div class="limit" data-for="tiktok">
+      <label class="big"><span>Comments per video</span><input class="field num" type="number" min="1" step="50" placeholder="All" data-opt="tiktok.max"></label>
+      <label class="toggle"><span>Replies</span><span class="switch"><input type="checkbox" data-opt="tiktok.replies"><span></span></span></label>
+    </div>
+    <div class="limit" data-for="reddit">
+      <label class="big"><span>All comments, including hidden</span><span class="switch"><input type="checkbox" data-opt="reddit.more"><span></span></span></label>
+    </div>
+    <div class="limit" data-for="youtube">
+      <span class="big"><span>All comments and replies</span></span>
+    </div>
   </div>
 
-  <div id="status" role="status" aria-live="polite"></div>
+  <div id="cards" class="cards"></div>
+  <div id="list"></div>
 
-  <!-- ---------- menu ---------- -->
-  <section id="menu">
-    <h2>Choose a source</h2>
-    <div class="choices" id="choices"></div>
-    <p class="hint">Tip: paste a list of links here to open Universal with them, or right-click a link on any page and choose Add link to Comments to CSV.</p>
-    <p class="hint" id="version"></p>
-  </section>
-
-  <!-- ---------- Universal or one platform ---------- -->
-  <div id="view" hidden>
-    <div class="namebar">
-      <label for="fileName">File name</label>
-      <input id="fileName" class="field" type="text" autocomplete="off" spellcheck="false">
-      <span class="muted" id="fileExt">.csv</span>
+  <footer class="dock" id="dock">
+    <input id="fileName" class="field" type="text" autocomplete="off" spellcheck="false" aria-label="File name">
+    <div class="seg" id="layoutSeg" role="radiogroup" aria-label="Layout">
+      <button data-layout="lean" role="radio">Lean</button><button data-layout="wide" role="radio">Wide</button>
     </div>
-
-    <div class="banner" id="banner" hidden>
-      <p id="bannerText"></p>
-      <button class="btn small" id="bannerLogin">Open sign-in page</button>
-      <button class="btn small primary" id="bannerResume">Resume</button>
-    </div>
-
-    <section>
-      <h2>Links<span class="badge" id="linkCount">0</span><span class="info" tabindex="0" aria-label="About links">i<span class="tip" role="tooltip">
-        <b>Add links</b>
-        <ul>
-          <li><kbd>Ctrl</kbd>+<kbd>V</kbd> anywhere: one link or a whole list</li>
-          <li>Or type a link and press <kbd>Enter</kbd></li>
-          <li>Duplicates are skipped; &times; removes a link and what it grabbed</li>
-          <li data-show="all">Any mix of platforms: each link is filed under its own platform</li>
-          <li data-show="reddit youtube amazon tiktok trustpilot">Links for another platform go to that platform's list</li>
-        </ul>
-        <b>Link types</b>
-        <ul data-show="reddit all"><li>Reddit thread links, <code>redd.it</code> links and share links (<code>/s/</code>)</li></ul>
-        <ul data-show="youtube all"><li>YouTube video, <code>youtu.be</code>, Shorts and live links</li></ul>
-        <ul data-show="amazon all"><li>Amazon product or reviews links from any store (.com, .com.au, .co.uk ...), and <code>amzn.to</code> / <code>a.co</code></li></ul>
-        <ul data-show="tiktok all"><li>TikTok video links like <code>tiktok.com/@user/video/…</code>, and <code>vm.tiktok.com</code></li></ul>
-        <ul data-show="trustpilot all"><li>Trustpilot company pages like <code>trustpilot.com/review/example.com</code>, from any country site</li></ul>
-      </span></span></h2>
-      <input id="bar" type="text" autocomplete="off" spellcheck="false">
-      <div id="list"></div>
-    </section>
-
-    <section>
-      <h2>Grab<span class="badge" id="grabCount">0 / 0</span><span class="info" tabindex="0" aria-label="How grabbing works">i<span class="tip" role="tooltip">
-        <b>How it works</b>
-        <ul>
-          <li><b>Grab all</b> works through every waiting link<span data-show="all"> on every platform</span>; you can walk away</li>
-          <li data-show="youtube all">YouTube uses the API: about 1 of your 10,000 free daily units per 100 comments</li>
-          <li data-show="reddit amazon tiktok trustpilot all">Reddit, Amazon, TikTok and Trustpilot pages open in a separate <b>worker window</b>, logged in as you</li>
-          <li>Closing this page doesn't stop it</li>
-          <li data-show="reddit amazon tiktok trustpilot all">If a site asks you to log in, only that platform pauses: use <b>Open sign-in page</b>, log in, then <b>Resume</b></li>
-        </ul>
-        <b>Good to know</b>
-        <ul>
-          <li><b>Stop</b> keeps what each link got; <b>Grab all</b> carries on and merges new items in</li>
-          <li>&#8635; on a link grabs it again (new items merge, nothing is duplicated)</li>
-          <li data-show="amazon all">Amazon: be logged in; it shows at most 100 reviews per star level</li>
-          <li data-show="tiktok all">TikTok: best logged in; if TikTok blocks its comment feed, it scrolls the comments instead (slower)</li>
-          <li data-show="reddit all">Reddit: best logged in; hidden "more replies" comments are loaded too</li>
-          <li data-show="trustpilot all">Trustpilot: works logged out; if it asks you to log in for more, log in and Resume</li>
-          <li data-show="reddit amazon tiktok trustpilot all">Keep volumes modest: scraping is against these sites' terms</li>
-        </ul>
-      </span></span></h2>
-      <div class="row">
-        <button class="btn primary" id="grab">Grab all</button>
-        <button class="btn" id="stop" hidden>Stop</button>
-        <button class="btn" id="retry" hidden>Retry failed</button>
-        <span class="spacer"></span>
-        <button class="linkbtn" id="showWorker" hidden>Show worker window</button>
-      </div>
-      <div class="track"><div class="fill" id="fill"></div></div>
-      <p class="hint" id="runMsg"></p>
-      <p class="hint" id="redditCount" hidden><span id="redditCountText"></span> <button class="linkbtn" id="recount" style="font-size:13px">Recount</button></p>
-
-      <details class="panel sub" id="settings">
-        <summary id="settingsTitle">Settings</summary>
-        <div class="body" id="opts">
-          <div class="psettings" data-show="amazon all">
-            <p class="ptitle" data-show="all">Amazon</p>
-            <div class="grid">
-              <span class="lab top">Star levels</span>
-              <div class="chips" data-stars="amazon"></div>
-              <span class="lab">Per star level</span>
-              <div class="row"><input class="field num" type="number" min="1" max="100" step="10" data-opt="amazon.per"><span class="muted">reviews, max 100 (Amazon's limit per star)</span></div>
-            </div>
-          </div>
-          <div class="psettings" data-show="trustpilot all">
-            <p class="ptitle" data-show="all">Trustpilot</p>
-            <div class="grid">
-              <span class="lab top">Star levels</span>
-              <div class="chips" data-stars="trustpilot"></div>
-              <span class="lab">Per star level</span>
-              <div class="row"><input class="field num" type="number" min="1" step="20" placeholder="All" data-opt="trustpilot.per"><span class="muted">reviews; blank for all</span></div>
-            </div>
-          </div>
-          <div class="psettings" data-show="tiktok all">
-            <p class="ptitle" data-show="all">TikTok</p>
-            <div class="grid">
-              <span class="lab">Comments</span>
-              <div class="row"><input class="field num" type="number" min="1" step="50" placeholder="All" data-opt="tiktok.max"><span class="muted">top-level per video; blank for all</span></div>
-              <span class="lab">Replies</span>
-              <label class="check"><input type="checkbox" data-opt="tiktok.replies"> Include replies</label>
-            </div>
-          </div>
-          <div class="psettings" data-show="reddit all">
-            <p class="ptitle" data-show="all">Reddit</p>
-            <div class="grid">
-              <span class="lab">Hidden comments</span>
-              <label class="check"><input type="checkbox" data-opt="reddit.more"> Load "more replies" and "continue this thread"</label>
-              <span class="lab">Extra requests</span>
-              <div class="row"><input class="field num" type="number" min="1" max="500" step="10" data-opt="reddit.moreMax"><span class="muted">per thread at most (each loads up to 100 comments)</span></div>
-            </div>
-          </div>
-          <div class="psettings" data-show="youtube all">
-            <p class="ptitle" data-show="all">YouTube</p>
-            <div class="grid">
-              <span class="lab">API key</span>
-              <input class="field wide" type="text" spellcheck="false" autocomplete="off" placeholder="Built-in key" data-opt="youtube.key">
-            </div>
-          </div>
-          <div class="psettings" data-show="reddit amazon tiktok trustpilot all">
-            <p class="ptitle">Worker window <span class="muted" style="font-weight:400">(shared by all platforms)</span></p>
-            <div class="grid">
-              <span class="lab">Windows at once</span>
-              <div class="row"><select data-opt="tabs"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select><span class="muted">links grabbed at the same time</span></div>
-              <span class="lab">Window</span>
-              <select data-opt="window"><option value="normal">Open behind your windows</option><option value="minimized">Minimised</option></select>
-              <span class="lab">Pause between links</span>
-              <div class="row"><input class="field num" type="number" min="0" max="120" data-opt="pauseMin"><span class="muted">to</span><input class="field num" type="number" min="0" max="300" data-opt="pauseMax"><span class="muted">seconds, at random</span></div>
-              <span class="lab">Give up after</span>
-              <div class="row"><input class="field num" type="number" min="2" max="240" data-opt="timeoutMin"><span class="muted">minutes per link (what it got is kept)</span></div>
-              <span class="lab">Retries</span>
-              <div class="row"><input class="field num" type="number" min="0" max="5" data-opt="retries"><span class="muted">for pages that fail to load or rate limits</span></div>
-            </div>
-            <p class="hint" data-show="tiktok all">A minimised or fully covered worker window can slow TikTok when it has to scroll comments. If TikTok grabs come back short, keep the window visible.</p>
-          </div>
-          <div class="actions"><button class="linkbtn" id="resetOpts">Reset to defaults</button></div>
-        </div>
-      </details>
-    </section>
-
-    <section>
-      <h2>Download<span class="info" tabindex="0" aria-label="About the CSV">i<span class="tip" role="tooltip">
-        <b>Lean</b> (best for AI)
-        <ul>
-          <li>One row per <span data-show="reddit">post, comment or reply</span><span data-show="youtube tiktok">video, comment or reply</span><span data-show="amazon">product or review</span><span data-show="trustpilot">company, review or company reply</span><span data-show="all">post, video, product or company, and per comment, review or reply</span>; one Text column</li>
-          <li>IDs are the site's own; links go straight to the comment or review where the site has one</li>
-        </ul>
-        <b>Wide</b>
-        <ul>
-          <li>Separate columns per level; <b>Repeat parents</b> copies the parent's details onto every row</li>
-        </ul>
-        <b data-show="all">One CSV per platform</b>
-        <ul data-show="all">
-          <li>Each platform has its own columns, so you get a separate file for each</li>
-        </ul>
-        <b>Same files as before</b>
-        <ul>
-          <li>Identical columns to the CSVs from Comments_to_CSV.html</li>
-        </ul>
-      </span></span></h2>
-      <div class="row">
-        <select id="layout" aria-label="Layout"><option value="lean">Lean</option><option value="wide">Wide</option></select>
-        <label class="check" id="repeatLabel"><input type="checkbox" id="repeat"> Repeat parents</label>
-        <span class="muted" id="summary"></span>
-      </div>
-      <details class="panel sub" id="previewBox" data-show="reddit youtube amazon tiktok trustpilot">
-        <summary>Preview</summary>
-        <div class="body">
-          <div class="scroll" id="preview"></div>
-          <p class="hint">The first 40 rows.</p>
-        </div>
-      </details>
-      <div class="actions">
-        <button class="btn" id="clear">Clear all</button>
-        <span class="spacer"></span>
-        <button class="btn primary" id="download">Download CSV</button>
-      </div>
-    </section>
-  </div>
+    <select id="layout" hidden><option value="lean">Lean</option><option value="wide">Wide</option></select>
+    <label class="check" id="repeatLabel"><input type="checkbox" id="repeat">Repeat parents</label>
+    <span class="spacer"></span>
+    <span class="summary" id="summary"></span>
+    <button class="btn ghost" id="clear">Clear</button>
+    <button class="btn primary" id="download">Download</button>
+  </footer>
 </main>
+
+<div class="toast" id="status" role="status" aria-live="polite"></div>
+
+<dialog id="settings">
+  <form method="dialog" class="sheet" id="opts">
+    <div class="sheethead"><h2>Settings</h2><button class="iconbtn" value="close" aria-label="Close">&times;</button></div>
+
+    <h3>Reddit</h3>
+    <div class="grid">
+      <span class="lab">Extra requests</span><input class="field num" type="number" min="1" max="500" step="10" data-opt="reddit.moreMax">
+    </div>
+
+    <h3>YouTube</h3>
+    <div class="grid">
+      <span class="lab">API key</span><input class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Built in" data-opt="youtube.key">
+    </div>
+
+    <h3>Windows</h3>
+    <div class="grid">
+      <span class="lab">At once</span><select class="field" data-opt="tabs"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      <span class="lab">Show</span><select class="field" data-opt="window"><option value="normal">Behind</option><option value="minimized">Minimised</option></select>
+      <span class="lab">Pause (s)</span><div class="pair"><input class="field num" type="number" min="0" max="120" data-opt="pauseMin"><span>–</span><input class="field num" type="number" min="0" max="300" data-opt="pauseMax"></div>
+      <span class="lab">Time limit (min)</span><input class="field num" type="number" min="2" max="240" data-opt="timeoutMin">
+      <span class="lab">Retries</span><input class="field num" type="number" min="0" max="5" data-opt="retries">
+    </div>
+
+    <div class="update" id="updates" hidden>
+      <h3>Updates</h3>
+      <div class="grid">
+        <span class="lab" id="appVersion"></span>
+        <div class="pair"><button type="button" class="btn ghost small" id="checkUpdate">Check now</button><span id="updateState"></span></div>
+      </div>
+    </div>
+
+    <div class="sheetfoot"><span id="version"></span><span class="spacer"></span><button type="button" class="btn ghost small" id="resetOpts">Reset</button></div>
+  </form>
+</dialog>
+
 <script src="lib/core.js"></script>
 <script src="lib/options.js"></script>
 <script src="app.js"></script>
