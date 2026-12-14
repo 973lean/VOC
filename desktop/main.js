@@ -236,6 +236,8 @@ function startLinkServer() {
 ipcMain.handle("ctc:link-code", () => linkCode);
 ipcMain.handle("ctc:identity", () => ({ code: linkCode, id: instanceId, version: app.getVersion() }));
 ipcMain.handle("ctc:chrome-state", () => chromeState());
+// The Chrome extension ships inside the app and is updated with it: Chrome loads it from this folder.
+ipcMain.handle("ctc:show-extension", () => { shell.openPath(EXT); return EXT; });
 
 // ---------- worker windows and tabs (chrome.windows / chrome.tabs) ----------
 // A "tab" is a window's webContents; its id is the webContents id.

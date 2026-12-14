@@ -638,6 +638,7 @@ $("linkPill").addEventListener("click", () => { openSheet("settings"); ($("appCo
 if (desktop) {
   // The app: its code for the extension, and which extension is connected.
   desktop.identity().then(i => { $("linkCode").textContent = i.code; $("version").textContent = `VOC ${i.version} · ${shortId(i.id)}`; });
+  $("showExt").addEventListener("click", async () => { const p = await desktop.showExtension(); await navigator.clipboard.writeText(p).catch(() => {}); say("Folder opened · path copied", "ok"); });
   desktop.onChrome(c => {
     const text = !c.connected ? "" : c.ok ? "Chrome" : "Update extension";
     pill(text, c.ok ? "on" : "warn");

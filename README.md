@@ -29,7 +29,13 @@ itself the next time you close the app). **Settings → Updates → Check now** 
    When the token expires, make a new one, replace the secret, and install the next build by hand once.
 
 ## Chrome extension
-1. `chrome://extensions` → **Developer mode** on → **Load unpacked** → the `extension` folder.
+The extension comes with the desktop app and updates with it.
+1. In VOC: **Settings → Chrome → Show folder** (it also copies the folder's path).
+2. In Chrome: open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked**, and choose
+   that folder (paste the path into the folder picker's address bar).
+3. Pair them: copy the **Code** from VOC → Settings → Chrome into the extension's Settings → VOC app → Code.
+
+Without the desktop app: **Load unpacked** → the repo's `extension` folder.
 2. Click the toolbar icon. Log in to Amazon (required), and ideally TikTok and Reddit, in Chrome.
 
 It reloads itself when the folder holds a newer version; `powershell -ExecutionPolicy Bypass -File tools\auto-update.ps1`

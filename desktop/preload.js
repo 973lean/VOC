@@ -33,5 +33,6 @@ contextBridge.exposeInMainWorld("ctcDesktop", {
   onLinksAdded: f => ipcRenderer.on("ctc:added", (e, r) => f(r)),
   linkCode: () => ipcRenderer.invoke("ctc:link-code"),
   identity: () => ipcRenderer.invoke("ctc:identity"),
+  showExtension: () => ipcRenderer.invoke("ctc:show-extension"),
   onChrome: f => { ipcRenderer.on("ctc:chrome", (e, s) => f(s)); ipcRenderer.invoke("ctc:chrome-state").then(f); },
 });
