@@ -1,4 +1,4 @@
-// Comments to CSV, desktop app. Runs the extension's own code (../extension) with a stand-in for the chrome.* APIs it
+// VOC, desktop app. Runs the extension's own code (../extension) with a stand-in for the chrome.* APIs it
 // uses, so both stay one codebase:
 // - the engine (background.js) runs in a hidden window; the app page (app.html) in the main window;
 // - sites are opened in worker windows that share one persistent, logged-in session, so you sign in once, here;
@@ -14,6 +14,11 @@ const EXT_VERSION = JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), 
 
 // ---------- test hooks (only used by tests/e2e/desktop.js) ----------
 if (process.env.CTC_USER_DATA) app.setPath("userData", process.env.CTC_USER_DATA);
+// The app was called "Comments to CSV" up to 3.0.2: keep its saved data and logins by moving its folder over once.
+else {
+  const old = path.join(app.getPath("appData"), "Comments to CSV"), now = app.getPath("userData");
+  try { if (fs.existsSync(old) && !fs.existsSync(now)) fs.renameSync(old, now); } catch (e) { console.error("moving old data", e.message); }
+}
 if (process.env.CTC_TEST_RULES) {
   app.commandLine.appendSwitch("host-resolver-rules", process.env.CTC_TEST_RULES);
   app.commandLine.appendSwitch("ignore-certificate-errors");
@@ -122,7 +127,7 @@ function track(win) {
 
 function siteWindow(opts, worker) {
   const win = new BrowserWindow({
-    width: opts.width || 1100, height: opts.height || 860, show: false, autoHideMenuBar: true, title: "Comments to CSV",
+    width: opts.width || 1100, height: opts.height || 860, show: false, autoHideMenuBar: true, title: "VOC",
     icon: path.join(__dirname, "build", "icon.png"), backgroundColor: nativeTheme.shouldUseDarkColors ? "#0f0f10" : "#f7f7f5",
     webPreferences: worker ? { preload: path.join(__dirname, "worker-preload.js"), contextIsolation: false, sandbox: true, backgroundThrottling: false } : { sandbox: true },
   });
@@ -234,7 +239,7 @@ function openMain() {
   if (main && !main.isDestroyed()) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); return; }
   const dark = nativeTheme.shouldUseDarkColors;
   main = new BrowserWindow({
-    width: 1200, height: 860, minWidth: 760, minHeight: 560, show: false, title: "Comments to CSV",
+    width: 1200, height: 860, minWidth: 760, minHeight: 560, show: false, title: "VOC",
     icon: path.join(__dirname, "build", "icon.png"), backgroundColor: dark ? "#0f0f10" : "#f7f7f5",
     titleBarStyle: "hidden", titleBarOverlay: { color: dark ? "#0f0f10" : "#f7f7f5", symbolColor: dark ? "#f2f2f0" : "#141414", height: 56 },
     webPreferences: bridgePrefs(),

@@ -2,7 +2,7 @@
   "name": "comments-to-csv",
   "private": true,
   "version": "3.0.0",
-  "description": "Comments to CSV: a desktop app and Chrome extension that grab comments and reviews into CSVs.",
+  "description": "VOC: a desktop app and Chrome extension that grab comments and reviews into CSVs.",
   "scripts": {
     "test": "node --test tests/unit.test.js",
     "test:e2e": "node tests/e2e/run.js",

@@ -1,4 +1,4 @@
-# Comments to CSV
+# VOC
 
 Paste links from Reddit, YouTube, Amazon, TikTok and Trustpilot → **Grab all** → download a CSV per platform.
 It comes as a **Windows desktop app** (recommended) and as a Chrome extension; both run the same code.
@@ -6,7 +6,7 @@ It comes as a **Windows desktop app** (recommended) and as a Chrome extension; b
 ## Desktop app (Windows)
 
 **Install**
-1. Open the repo's **Releases** page on GitHub and download the newest `Comments-to-CSV-Setup-….exe`.
+1. Open the repo's **Releases** page on GitHub and download the newest `VOC-Setup-….exe`.
 2. Run it. The first time, Windows may say "Windows protected your PC": click **More info → Run anyway**
    (the app isn't code-signed). It installs for you only and needs no admin rights.
 
@@ -20,7 +20,7 @@ itself the next time you close the app). **Settings → Updates → Check now** 
 
 **One-time setup so installed apps can update** (the repo is private, so the app needs a read-only key):
 1. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
-   Generate new token**. Name it `Comments to CSV updates`, expiry as long as allowed (or none), **Repository access:
+   Generate new token**. Name it `VOC updates`, expiry as long as allowed (or none), **Repository access:
    Only select repositories → comments-to-csv**, **Permissions → Contents: Read-only**. Generate and copy it.
 2. The repo → **Settings → Secrets and variables → Actions → New repository secret**: name `UPDATE_TOKEN`, paste the
    token, **Add secret**.
@@ -45,7 +45,7 @@ pulls `main` from GitHub every few hours (`-Remove` turns it off).
   `<platform>_<date>.csv`), Lean or Wide, and the row count. CSV columns are identical to `legacy/Comments_to_CSV.html`.
 - **Settings** (top right): YouTube API key, Reddit extra requests, how many windows grab at once, pauses, time limit,
   retries, and (desktop) updates.
-- Extension only: right-click a link → **Add link to Comments to CSV**, or **Add all supported links on this page**.
+- Extension only: right-click a link → **Add link to VOC**, or **Add all supported links on this page**.
 - Prepare for AI is parked in `parked/prepare-for-ai/`.
 
 ## Layout

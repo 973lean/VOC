@@ -65,7 +65,7 @@ function setMode(m, quiet) {
   document.body.dataset.mode = mode;
   history.replaceState(null, "", mode === ALL ? location.pathname : "#" + mode);
   $("heading").textContent = TITLES[mode];
-  document.title = mode === ALL ? "Comments to CSV" : `${NAMES[mode]} · Comments to CSV`;
+  document.title = mode === ALL ? "VOC" : `${NAMES[mode]} · VOC`;
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.mode === mode));
   if (!quiet) say("");
   $("bar").placeholder = mode === ALL ? "Paste links" : `Paste ${NAMES[mode]} links`;

@@ -1,11 +1,11 @@
 {
   "name": "comments-to-csv-desktop",
-  "productName": "Comments to CSV",
+  "productName": "VOC",
   "version": "3.0.0",
   "description": "Grabs comments and reviews from Reddit, YouTube, Amazon, TikTok and Trustpilot into CSVs.",
   "main": "main.js",
   "private": true,
-  "author": "Comments to CSV",
+  "author": "VOC",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win"
@@ -19,12 +19,12 @@
   },
   "build": {
     "appId": "com.commentstocsv.desktop",
-    "productName": "Comments to CSV",
+    "productName": "VOC",
     "files": ["main.js", "preload.js", "worker-preload.js", "renderer/**", "build/icon.png", "update-config.json", "package.json"],
     "extraResources": [{ "from": "../extension", "to": "extension", "filter": ["**/*"] }],
     "directories": { "buildResources": "build", "output": "dist" },
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Comments-to-CSV-Setup-${version}.${ext}", "shortcutName": "Comments to CSV" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "VOC-Setup-${version}.${ext}", "shortcutName": "VOC" },
     "publish": [{ "provider": "github", "owner": "973lean", "repo": "comments-to-csv", "releaseType": "draft" }]
   }
 }

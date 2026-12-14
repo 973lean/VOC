@@ -599,8 +599,8 @@ const LINK_PATTERNS = [
 
 function makeMenus() {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "ctc-link", title: "Add link to Comments to CSV", contexts: ["link"], targetUrlPatterns: LINK_PATTERNS });
-    chrome.contextMenus.create({ id: "ctc-page", title: "Add this page to Comments to CSV", contexts: ["page"], documentUrlPatterns: LINK_PATTERNS });
+    chrome.contextMenus.create({ id: "ctc-link", title: "Add link to VOC", contexts: ["link"], targetUrlPatterns: LINK_PATTERNS });
+    chrome.contextMenus.create({ id: "ctc-page", title: "Add this page to VOC", contexts: ["page"], documentUrlPatterns: LINK_PATTERNS });
     chrome.contextMenus.create({ id: "ctc-all", title: "Add all supported links on this page", contexts: ["page"] });
   });
 }
@@ -627,9 +627,9 @@ let flashTimer = 0;
 function flash(text, title) {
   chrome.action.setBadgeBackgroundColor({ color: text.startsWith("+") ? "#13804a" : "#646a74" });
   chrome.action.setBadgeText({ text });
-  chrome.action.setTitle({ title: `Comments to CSV: ${title}` });
+  chrome.action.setTitle({ title: `VOC: ${title}` });
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => { chrome.action.setBadgeText({ text: "" }); chrome.action.setTitle({ title: "Comments to CSV" }); }, 4000);
+  flashTimer = setTimeout(() => { chrome.action.setBadgeText({ text: "" }); chrome.action.setTitle({ title: "VOC" }); }, 4000);
 }
 
 // ---------- updating itself ----------
