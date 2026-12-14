@@ -47,24 +47,30 @@ async function redditFetch(urls) {
 
 // Reads which product an Amazon page is (used for amzn.to / a.co short links after they redirect).
 function amazonProbe() {
-  var a = (location.pathname.match(/\/(?:product-reviews|dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/i) || [])[1] ||
-    ((document.querySelector('link[rel="canonical"]') || {}).href || "").match(/\/(?:dp|product-reviews)\/([A-Z0-9]{10})/i)?.[1] ||
+  var a = (location.pathname.match(/\/(?:product-reviews|portal\/customer-reviews|dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?![A-Z0-9])/i) || [])[1] ||
+    ((document.querySelector('link[rel="canonical"]') || {}).href || "").match(/\/(?:dp|product-reviews|portal\/customer-reviews)\/([A-Z0-9]{10})(?![A-Z0-9])/i)?.[1] ||
     (document.querySelector("#ASIN") || {}).value || "";
   return { asin: a.toUpperCase(), host: location.hostname.replace(/^www\./, ""), signin: /\/ap\/signin/.test(location.pathname) };
 }
 
-// Runs on one Amazon star list (the tab is already on /product-reviews/<ASIN>/?filterByStar=...). Checks the star
-// filter really applied (falling back to the page's own dropdown), then clicks "Show more reviews" until it has
-// quota reviews of that star or there are no more.
+// Runs on one Amazon star list (the tab is already on /product-reviews/<ASIN>/?filterByStar=...). Two layouts:
+// - the new reviews page (/portal/customer-reviews/<ASIN>, Dec 2026): its reviews and the address of the next page
+//   are in a JSON block (#arp-bootstrap); it follows those pages. If that stops working, it clicks "Load more
+//   reviews" and reads the page instead.
+// - the old page (data-hook="review"): checks the star filter really applied (falling back to the page's own
+//   dropdown), then clicks "Show more reviews".
+// Either way it stops at quota reviews of that star or when there are no more.
 async function amazonStar(want, label, quota, value) {
   window.__ctcStop = false;
   var stopped = function () { return !!window.__ctcStop; };
   var say = function (t) { window.__ctcProgress = t; };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var REVIEW = '[data-hook="review"]';
+  var REVIEW = '[data-hook="review"], article.arp-review, article[data-review-id]';
+  var RATING = '[data-hook="review-star-rating"], [data-hook="cmps-review-star-rating"], i[class*="a-star"], .arp-stars [role="img"]';
+  var NEW = '#arp-bootstrap, article.arp-review, [data-testid="arp-load-more"]';
   if (/\/ap\/signin/.test(location.pathname)) return { signin: true };
   if (document.querySelector('form[action*="validateCaptcha"], #captchacharacters')) return { captcha: true };
-  for (var w = 0; w < 12000 && !stopped() && !document.querySelector(REVIEW); w += 300) await sleep(300);
+  for (var w = 0; w < 12000 && !stopped() && !document.querySelector(REVIEW) && !document.querySelector(NEW); w += 300) await sleep(300);
 
   var count = function (d) { return d.querySelectorAll(REVIEW).length; };
   var visible = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -79,14 +85,14 @@ async function amazonStar(want, label, quota, value) {
   var num = function (s) { var m = String(s || "").replace(/(\d)[,.\s ](?=\d{3}(\D|$))/g, "$1").match(/\d+/); return m ? Number(m[0]) : ""; };
   var stars = function (e) {
     if (!e) return "";
-    var m = (e.textContent || "").match(/(\d+(?:[.,]\d)?)/);
+    var m = ((e.textContent || "").trim() || e.getAttribute("aria-label") || "").match(/(\d+(?:[.,]\d)?)/);
     if (m) return Number(m[1].replace(",", "."));
     m = String(e.className || "").match(/a-star-(?:mini-)?(\d)(?:-(\d))?/);
     return m ? Number(m[1] + (m[2] ? "." + m[2] : "")) : "";
   };
   var helpful = function (s) { if (!s) return ""; if (/^(one|a|an|1)\s/i.test(s)) return 1; return num(s); };
   var findMore = function (d) {
-    var hooked = d.querySelector('[data-hook="show-more-button"]');
+    var hooked = d.querySelector('[data-hook="show-more-button"], [data-testid="arp-load-more-reviews"]:not([disabled]):not([aria-disabled="true"])');
     if (hooked && visible(hooked)) return hooked;
     var els = d.querySelectorAll('button, input[type="submit"], a, .a-button');
     for (var i = 0; i < els.length; i++) {
@@ -97,8 +103,22 @@ async function amazonStar(want, label, quota, value) {
     }
     return null;
   };
+  var boot = null;
+  try { var bs = document.getElementById("arp-bootstrap"); if (bs) boot = JSON.parse(bs.textContent); } catch (e) {}
+  var bootGet = function (path) { var o = boot; for (var i = 0; o != null && i < path.length; i++) o = o[path[i]]; return o == null ? "" : o; };
+  var fullImage = function (u) { return String(u || "").replace(/\._[A-Za-z0-9,_-]+_?\.(jpe?g|png|gif|webp|avif)$/i, ".$1"); };
   var product = function () {
     var q = function (s) { return document.querySelector(s); };
+    if (boot && bootGet(["context", "asin"])) {
+      var ba = String(bootGet(["context", "asin"])).toUpperCase(), ali = [];
+      [(location.hash.match(/ctc=([A-Z0-9]{10})/i) || [])[1], ba].forEach(function (x) { if (x && ali.indexOf(x.toUpperCase()) === -1) ali.push(x.toUpperCase()); });
+      return {
+        asin: ba, aliases: ali, host: location.hostname.replace(/^www\./, ""),
+        title: bootGet(["product", "productTitle"]) || txt(q(".arp-product-title")) || document.title.replace(/^Amazon\.[^:]*:\s*/i, "").replace(/^Customer reviews:\s*/i, ""),
+        rating: bootGet(["ratings", "rating"]), ratingCount: bootGet(["ratings", "ratingCount"]),
+        image: fullImage(bootGet(["product", "imageUrl"]))
+      };
+    }
     var link = q('[data-hook="product-link"]');
     var a = (location.pathname.match(/\/(?:product-reviews|dp|gp\/product|gp\/aw\/d|gp\/aw\/cr)\/([A-Z0-9]{10})/i) || [])[1] ||
       (link && ((link.getAttribute("href") || "").match(/\/dp\/([A-Z0-9]{10})/i) || [])[1]) || (q("#ASIN") || {}).value || "";
@@ -118,35 +138,39 @@ async function amazonStar(want, label, quota, value) {
   var collect = function (d) {
     var seen = {}, out = [];
     d.querySelectorAll(REVIEW).forEach(function (r) {
-      var id = (r.id || r.getAttribute("data-review-id") || "").replace(/^customer_review(_foreign)?-/, "");
-      var title = clean(r.querySelector('[data-hook="review-title"]'), "i, .a-icon-alt, .a-letter-space").replace(/^\d+(?:[.,]\d)? out of 5 stars\s*/i, "");
-      var date = txt(r.querySelector('[data-hook="review-date"]'));
+      var id = (r.getAttribute("data-review-id") || r.id || "").replace(/^(customer_review(_foreign)?|arp-review)-/, "");
+      var title = clean(r.querySelector('[data-hook="review-title"], .arp-review-title-content'), "i, .a-icon-alt, .a-letter-space").replace(/^\d+(?:[.,]\d)? out of 5 stars\s*/i, "");
+      var date = txt(r.querySelector('[data-hook="review-date"], .arp-review-date'));
       var author = txt(r.querySelector(".a-profile-name"));
       if (!id) id = [author, title, date].join("|");
       if (seen[id]) return;
       seen[id] = 1;
-      var text = txt(r.querySelector('[data-hook="review-body"]')).replace(/\s*(Read more|Read less|See more|See less)\s*$/i, "");
+      var text = txt(r.querySelector('[data-hook="review-body"], .arp-review-body')).replace(/\s*(Read more|Read less|See more|See less)\s*$/i, "");
       var imgs = [];
-      r.querySelectorAll('img[data-hook="review-image-tile"], [data-hook="review-image-tile"] img, img.review-image-tile, .review-image-tile-section img').forEach(function (i) {
+      r.querySelectorAll('img[data-hook="review-image-tile"], [data-hook="review-image-tile"] img, img.review-image-tile, .review-image-tile-section img, .arp-review-lockup img[src*="/images/I/"]').forEach(function (i) {
+        if (i.closest(".arp-review-author")) return;
         var u = i.getAttribute("data-src") || i.src;
-        if (u) imgs.push(u.replace(/\._[A-Za-z0-9,_-]+_?\.(jpe?g|png|gif|webp)$/i, ".$1"));
+        if (u) imgs.push(fullImage(u));
       });
-      var link = r.querySelector('a[data-hook="review-title"]');
+      var link = r.querySelector('a[data-hook="review-title"], .arp-review-title-content a');
+      var variants = [];
+      r.querySelectorAll('[data-hook="format-strip"], [data-hook="format-strip-linkless"], .arp-review-variation').forEach(function (v) {
+        clean(v, "i", "\n").split(/\s*\n\s*/).forEach(function (x) { if (x) variants.push(x); });
+      });
       out.push({
         id: id, author: author,
-        rating: stars(r.querySelector('[data-hook="review-star-rating"], [data-hook="cmps-review-star-rating"], i[class*="a-star"]')),
+        rating: stars(r.querySelector(RATING)),
         title: title, date: date,
-        verified: !!r.querySelector('[data-hook="avp-badge"], [data-hook="avp-badge-linkless"]'),
-        variant: clean(r.querySelector('[data-hook="format-strip"], [data-hook="format-strip-linkless"]'), "i", "\n").split(/\s*\n\s*/).filter(Boolean).join(" | "),
+        verified: !!r.querySelector('[data-hook="avp-badge"], [data-hook="avp-badge-linkless"], .arp-verified'),
+        variant: variants.join(" | "),
         text: text,
-        helpful: helpful(txt(r.querySelector('[data-hook="helpful-vote-statement"]'))),
+        helpful: helpful(txt(r.querySelector('[data-hook="helpful-vote-statement"], .arp-review-helpful'))),
         images: imgs.filter(function (u, n) { return imgs.indexOf(u) === n; }),
-        link: link && link.getAttribute("href") ? new URL(link.getAttribute("href"), location.href).href : (/^R[A-Z0-9]+$/.test(id) ? location.origin + "/gp/customer-reviews/" + id : "")
+        link: link && link.getAttribute("href") ? new URL(link.getAttribute("href"), location.href).href.replace(/\/ref=[^/?#]*/, "").replace(/\?ie=UTF8$/, "") : (/^R[A-Z0-9]+$/.test(id) ? location.origin + "/gp/customer-reviews/" + id : "")
       });
     });
     return out;
   };
-  var RATING = '[data-hook="review-star-rating"], [data-hook="cmps-review-star-rating"], i[class*="a-star"]';
   var ratingOf = function (r) { var v = stars(r.querySelector(RATING)); return v === "" ? 0 : Math.round(v); };
   var matching = function (d, wanted) {
     var n = 0;
@@ -190,7 +214,100 @@ async function amazonStar(want, label, quota, value) {
     return q ? got.slice(0, q) : got;
   };
 
+  // New layout: page through the JSON the page itself uses. Returns null (and the caller reads the page instead) if
+  // the filter didn't apply or the next pages don't come back in a shape it knows.
+  var fromJson = function (r) {
+    var imgs = [];
+    (r.images || []).forEach(function (m) {
+      var u = typeof m === "string" ? m : "";
+      if (!u && m) ["hiResUrl", "largeUrl", "fullUrl", "originalUrl", "url", "src", "imageUrl", "mediumUrl", "thumbnailUrl"].some(function (k) { return (u = typeof m[k] === "string" ? m[k] : ""); });
+      if (!u && m) for (var k in m) if (typeof m[k] === "string" && /^https?:\/\//.test(m[k])) { u = m[k]; break; }
+      if (u) { u = fullImage(u); if (imgs.indexOf(u) === -1) imgs.push(u); }
+    });
+    var id = String(r.id || r.reviewId || "");
+    return {
+      id: id, author: r.authorDisplayName || r.author || "",
+      rating: r.rating === "" || r.rating == null || isNaN(Number(r.rating)) ? "" : Number(r.rating),
+      title: String(r.title || "").trim(), date: String(r.dateText || r.date || "").trim(),
+      verified: !!r.verifiedPurchase,
+      variant: String(r.variationText || "").split(/\s*\n\s*|\s*\|\s*/).filter(Boolean).join(" | "),
+      text: String(r.body || "").replace(/\s+$/, "").trim(),
+      helpful: Number(r.helpfulCount) > 0 ? Number(r.helpfulCount) : "",
+      images: imgs,
+      link: r.reviewUrl ? new URL(r.reviewUrl, location.href).href.replace(/\/ref=[^/?#]*/, "").replace(/\?ie=UTF8$/, "") : (/^R[A-Z0-9]+$/.test(id) ? location.origin + "/gp/customer-reviews/" + id : "")
+    };
+  };
+  var dig = function (o, key, depth) {
+    if (!o || typeof o !== "object" || (depth || 0) > 6) return undefined;
+    if (Object.prototype.hasOwnProperty.call(o, key)) return o[key];
+    for (var k in o) { var v = dig(o[k], key, (depth || 0) + 1); if (v !== undefined) return v; }
+    return undefined;
+  };
+  var reviewsIn = function (o) {
+    var list = dig(o, "reviewList");
+    list = list && Array.isArray(list.reviews) ? list.reviews : dig(o, "reviews");
+    return Array.isArray(list) && list.every(function (r) { return r && typeof r === "object" && (r.id || r.reviewId); }) ? list : null;
+  };
+  var parseReply = function (text) {
+    try { return JSON.parse(text); } catch (e) {}
+    try {
+      var doc = new DOMParser().parseFromString(text, "text/html"), sc = doc.getElementById("arp-bootstrap") || doc.querySelector('script[type="application/json"]');
+      if (sc) return JSON.parse(sc.textContent);
+    } catch (e) {}
+    return null;
+  };
+  var csrf = "";
+  try { csrf = decodeURIComponent((JSON.parse(document.getElementById("arp-host-bootstrap").textContent) || {}).csrfToken || ""); } catch (e) {}
+  var arpJson = async function (q, lab, wanted) {
+    var applied = bootGet(["filters", "filterByStar"]);
+    if (!boot || !reviewsIn(boot) || (wanted && applied && applied !== value)) return null;
+    var got = {}, order = [], add = function (list) {
+      var n = 0;
+      list.forEach(function (r) { var x = fromJson(r); if (x.id && !got[x.id]) { got[x.id] = x; order.push(x.id); n++; } });
+      return n;
+    };
+    var match = function () { return order.filter(function (id) { return !wanted || Math.round(got[id].rating || 0) === wanted; }); };
+    add(reviewsIn(boot));
+    var next = bootGet(["pagination", "nextAjaxUrl"]), pages = 0, broke = false;
+    while (next && !stopped() && pages < 60) {
+      say(lab + ": " + match().length + (q ? " of " + q : "") + " found");
+      if (q && match().length >= q) break;
+      await sleep(700 + Math.random() * 900);
+      var res = null, data = null;
+      for (var tries = 0; tries < 2 && !data && !stopped(); tries++) {
+        try {
+          var h = { Accept: "application/json, text/html;q=0.9, */*;q=0.8", "X-Requested-With": "XMLHttpRequest" };
+          if (csrf) h["anti-csrftoken-a2z"] = csrf;
+          res = await fetch(new URL(next, location.href).href, { credentials: "include", headers: h });
+          if (res.ok) data = parseReply(await res.text());
+        } catch (e) {}
+        if (!data && tries === 0) await sleep(2000);
+      }
+      var list = data && reviewsIn(data);
+      if (!list) { broke = true; break; }
+      pages++;
+      var added = add(list), n2 = dig(data, "nextAjaxUrl");
+      if (!added || !n2 || n2 === next) break;
+      next = n2;
+    }
+    var out = match().map(function (id) { return got[id]; });
+    return { reviews: q ? out.slice(0, q) : out, broke: broke, done: !broke };
+  };
+
   var note = "";
+  var isNew = !!document.querySelector(NEW);
+  if (isNew) {
+    var j = await arpJson(quota, label, want);
+    if (j && j.done) return { product: product(), reviews: j.reviews, note: "" };
+    // Fall back to clicking "Load more reviews" on the page; keep whatever the JSON already gave.
+    if (want && document.querySelector(REVIEW) && !filtered(document, want)) {
+      say(label + ": applying the star filter on the page");
+      if (!(await filterByDropdown(document, value)) || !filtered(document, want)) note = "filter ignored, kept matches only";
+    }
+    var fromPage = await harvest(document, quota, label, want), seenIds = {}, merged = [];
+    (j ? j.reviews : []).concat(fromPage).forEach(function (r) { if (!seenIds[r.id]) { seenIds[r.id] = 1; merged.push(r); } });
+    return { product: product(), reviews: quota ? merged.slice(0, quota) : merged, note: note };
+  }
   if (want && document.querySelector(REVIEW) && !filtered(document, want)) {
     say(label + ": applying the star filter on the page");
     if (!(await filterByDropdown(document, value)) || !filtered(document, want)) note = "filter ignored, kept matches only";

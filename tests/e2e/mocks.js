@@ -13,7 +13,9 @@ const html = body => `<!doctype html><html><head><meta charset="utf-8"></head><b
 const AMZ = {
   B0TEST0001: { title: "Hydrating Face Cream 50ml", counts: { 5: 150, 4: 25, 3: 12, 2: 0, 1: 30 } },
   B0TEST0002: { title: "Night Serum (star filter in the address is ignored)", counts: { 5: 8, 4: 8, 3: 8, 2: 8, 1: 8 }, ignoresUrlFilter: true },
-  B0TEST0003: { title: "Lip Balm (from a short link)", counts: { 5: 5, 4: 5, 3: 5, 2: 5, 1: 5 } },
+  // The new reviews page (Dec 2026): /product-reviews/ redirects to /portal/customer-reviews/, reviews come in a JSON
+  // block plus a JSON "next page" endpoint. That endpoint fails for 4★ so the engine has to click "Load more" instead.
+  B0TEST0003: { title: "Lip Balm (from a short link, new reviews page)", counts: { 5: 25, 4: 15, 3: 5, 2: 5, 1: 5 }, arp: true, ajaxFails: [4] },
   B0SIGNIN01: { title: "Sunscreen (needs sign-in)", counts: { 5: 3, 4: 3, 3: 3, 2: 3, 1: 3 }, signin: true },
 };
 const STAR = { five_star: 5, four_star: 4, three_star: 3, two_star: 2, one_star: 1 };
@@ -71,12 +73,83 @@ function amazonPage(asin, star) {
     </script>`);
 }
 
+// ---------- Amazon, new reviews page ----------
+
+const arpOrder = (asin, star) => {
+  const p = AMZ[asin], out = [];
+  for (const s of star ? [star] : [5, 4, 3, 2, 1]) for (let i = 0; i < p.counts[s]; i++) out.push([s, i]);
+  return out;
+};
+const arpJson = (asin, s, i) => {
+  const id = `R${asin.slice(-2)}${s}N${String(i).padStart(3, "0")}`;
+  return { id, authorDisplayName: `Shopper ${s}-${i}`, rating: s, title: `New title ${s}-${i}`,
+    body: `New page review ${s}-${i}.\nSecond line.\n`, dateText: "Reviewed in Australia on 8 December 2026", verifiedPurchase: i % 2 === 0,
+    variationText: "Size: 4.8g", helpfulCount: i % 4, reviewUrl: `/portal/customer-reviews/srp/-/${id}/ref=cm_cr_arp_d_rvw_ttl?ie=UTF8`,
+    international: false, images: i === 1 ? [{ largeUrl: `https://m.media-amazon.com/images/I/${id}._SY88.jpg` }] : [], content: [] };
+};
+const arpArticle = r => `<li class="arp-review-item"><article class="arp-review" id="arp-review-${r.id}" data-review-id="${r.id}"><div class="arp-review-lockup">
+  <div class="arp-review-author"><img src="https://m.media-amazon.com/images/S/amazon-avatars-global/default._SX60_.png"><span class="a-profile"><span class="a-profile-name"><a href="/gp/profile/x"><span>${esc(r.authorDisplayName)}</span></a></span></span></div>
+  <h5 class="arp-review-title"><span class="arp-stars"><span role="img" aria-label="${r.rating}.0 out of 5 stars"><span aria-hidden="true" class="arp-stars-sprite a-icon a-star-small-${r.rating}"></span></span></span> <span class="arp-review-title-content"><a href="${r.reviewUrl}"><span>${esc(r.title)}</span></a></span></h5>
+  <div class="arp-review-date"><span>${r.dateText}</span></div>
+  <div class="arp-review-badges"><span class="arp-review-variation"><a href="#"><span>${r.variationText}</span></a></span>${r.verifiedPurchase ? '<span class="arp-verified"><a href="#"><span>Verified Purchase</span></a></span>' : ""}</div>
+  <div class="arp-review-body"><div class="arp-rich-review-content"><div>${r.body.trim().split("\n").map(x => `<span>${esc(x)}</span><br>`).join("")}</div></div></div>
+  ${r.images.map(m => `<div class="arp-review-media"><img src="${m.largeUrl}"></div>`).join("")}</div>
+  ${r.helpfulCount ? `<div class="arp-review-helpful"><div><span>${r.helpfulCount === 1 ? "One person found this helpful" : r.helpfulCount + " people found this helpful"}</span></div></div>` : ""}
+</article></li>`;
+const arpNext = (asin, star, page) => page * 10 < arpOrder(asin, star).length
+  ? `/portal/customer-reviews/ajax/reviews/get/?reviewerType=all_reviews&filterByStar=${Object.keys(STAR).find(k => STAR[k] === star) || "all_stars"}&asin=${asin}&deviceType=desktop&pageNumber=${page + 1}&nextPageToken=tok${page}&shouldAppend=true` : "";
+const arpPage = (asin, star, page) => arpOrder(asin, star).slice((page - 1) * 10, page * 10).map(([s, i]) => arpJson(asin, s, i));
+
+function amazonArpPage(asin, star) {
+  const p = AMZ[asin], reviews = arpPage(asin, star, 1), filter = Object.keys(STAR).find(k => STAR[k] === star) || "all_stars";
+  const boot = { contractVersion: 13, context: { asin, locale: "en-AU", marketplaceId: "X", device: "desktop" },
+    product: { productTitle: p.title, imageUrl: `https://m.media-amazon.com/images/I/${asin}._SS120_.jpg` },
+    ratings: { rating: 4.1, ratingCount: 2345 }, filters: { filterByStar: filter },
+    reviewList: { reviews, reviewCountText: `${arpOrder(asin, star).length} matching customer reviews` },
+    pagination: { page: 1, nextUrl: "", nextAjaxUrl: arpNext(asin, star, 1) } };
+  return html(`
+    <h1 class="arp-product-title">${esc(p.title)}</h1>
+    <ul class="arp-review-items" id="list">${reviews.map(arpArticle).join("")}</ul>
+    <div class="arp-load-more" data-testid="arp-load-more"><button data-testid="arp-load-more-reviews" type="button" style="display:${boot.pagination.nextAjaxUrl ? "inline-block" : "none"}"><span>Load more reviews</span></button></div>
+    <script type="application/json" id="arp-bootstrap">${JSON.stringify(boot).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" id="arp-host-bootstrap">${JSON.stringify({ csrfToken: "tok%2Babc", reviewsAjaxUrl: "/portal/customer-reviews/ajax/reviews/get/" })}</script>
+    <script>
+      var page = 1, btn = document.querySelector('[data-testid="arp-load-more-reviews"]');
+      btn.addEventListener("click", function () {
+        fetch("/mock/arp-more?asin=${asin}&star=${star}&page=" + (page + 1)).then(function (r) { return r.json(); }).then(function (j) {
+          setTimeout(function () {
+            page++;
+            document.getElementById("list").insertAdjacentHTML("beforeend", j.html);
+            if (!j.more) btn.style.display = "none";
+          }, 150);
+        });
+      });
+    </script>`);
+}
+
 function amazon(u, res) {
+  const pm = u.pathname.match(/^\/[^/]+\/portal\/customer-reviews\/([A-Z0-9]{10})/);
+  if (pm && AMZ[pm[1]]?.arp) {
+    hit("amazon:arp:" + pm[1]);
+    return send(res, 200, "text/html", amazonArpPage(pm[1], STAR[u.searchParams.get("filterByStar")] || 0));
+  }
+  if (u.pathname === "/portal/customer-reviews/ajax/reviews/get/") {
+    const asin = u.searchParams.get("asin"), star = STAR[u.searchParams.get("filterByStar")] || 0, page = Number(u.searchParams.get("pageNumber"));
+    if (!AMZ[asin] || (AMZ[asin].ajaxFails || []).includes(star)) return send(res, 503, "text/html", html("Service unavailable"));
+    if (!/^tok/.test(u.searchParams.get("nextPageToken") || "")) return send(res, 400, "application/json", "{}");
+    hit("amazon:arp-ajax");
+    return send(res, 200, "application/json", JSON.stringify({ reviewList: { reviews: arpPage(asin, star, page) }, pagination: { page, nextAjaxUrl: arpNext(asin, star, page) } }));
+  }
+  if (u.pathname === "/mock/arp-more") {
+    const asin = u.searchParams.get("asin"), star = Number(u.searchParams.get("star")), page = Number(u.searchParams.get("page"));
+    return send(res, 200, "application/json", JSON.stringify({ html: arpPage(asin, star, page).map(arpArticle).join(""), more: !!arpNext(asin, star, page) }));
+  }
   const m = u.pathname.match(/^\/product-reviews\/([A-Z0-9]{10})/);
   if (m) {
     const asin = m[1], p = AMZ[asin];
     if (!p) return send(res, 404, "text/html", html("Not found"));
     if (p.signin && !state.amazonLoggedIn) return redirect(res, "/ap/signin?openid.return_to=" + encodeURIComponent(u.href));
+    if (p.arp) return redirect(res, `/Lip-Balm/portal/customer-reviews/${asin}${u.search}`);
     hit("amazon:" + asin);
     const star = STAR[u.searchParams.get("filterByStar")] || 0;
     return send(res, 200, "text/html", amazonPage(asin, p.ignoresUrlFilter ? 0 : star));

@@ -79,7 +79,7 @@ function youtubeId(token) {
 
 // An Amazon product link -> { host, asin }, or null. Works for any Amazon store (amazon.com, .com.au, .co.uk ...).
 function amazonLink(token) {
-  const m = token.match(/(?:\/\/|^)(?:www\.|smile\.|m\.)?(amazon\.(?:com?\.)?[a-z]{2,3})\/(?:[^\s?#]*?\/)?(?:dp|gp\/product|product-reviews|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?![A-Z0-9])/i);
+  const m = token.match(/(?:\/\/|^)(?:www\.|smile\.|m\.)?(amazon\.(?:com?\.)?[a-z]{2,3})\/(?:[^\s?#]*?\/)?(?:dp|gp\/product|product-reviews|portal\/customer-reviews|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?![A-Z0-9])/i);
   return m ? { host: m[1].toLowerCase(), asin: m[2].toUpperCase() } : null;
 }
 

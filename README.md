@@ -50,5 +50,8 @@ npm run test:update # the self-update: raises the version on disk and checks it 
   sites may need selector or endpoint tweaks on first use. Reddit hidden comments use `/api/morechildren` and fall back
   to per-comment pages if Reddit refuses.
 - TikTok's scroll fallback needs the worker window to render; if TikTok grabs come back short, keep it visible.
+- Amazon moved reviews to a new page (`/portal/customer-reviews/`, Dec 2026). The engine reads that page's built-in
+  review data and follows its next-page address, and falls back to clicking **Load more reviews** if that stops working;
+  the old page layout is still supported for marketplaces that haven't switched.
 - Amazon caps lists at 100 reviews per star filter. Scraping is against these sites' terms: keep volumes modest.
 - The YouTube key is built in as a default (change it in Grab settings); anyone with a copy of the extension can use it.

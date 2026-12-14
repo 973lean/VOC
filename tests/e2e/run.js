@@ -55,7 +55,7 @@ function cert() {
     userDataDir: profile,
     pipe: true,
     enableExtensions: [EXT],
-    args: [`--host-resolver-rules=${rules}`, "--ignore-certificate-errors", "--window-size=1280,1000"],
+    args: [`--host-resolver-rules=${rules}`, "--no-proxy-server", "--ignore-certificate-errors", "--window-size=1280,1000"],
   });
   const swTarget = await browser.waitForTarget(t => t.type() === "service_worker" && t.url().endsWith("background.js"), { timeout: 20000 });
   const extId = new URL(swTarget.url()).host;
@@ -186,7 +186,7 @@ function cert() {
   const byLabel = Object.fromEntries(jobs.map(j => [j.id || j.raw, j]));
   const expect = {
     abc123: 157, def456: 2, AAAAAAAAAAA: 140, noComments1: 0,
-    B0TEST0001: 167, B0TEST0002: 40, B0TEST0003: 25, B0SIGNIN01: 15,
+    B0TEST0001: 167, B0TEST0002: 40, B0TEST0003: 55, B0SIGNIN01: 15,
     "7300000000000000001": 156, "7300000000000000002": 60, "example.com": 85, "cards.com": 15,
   };
   for (const [id, n] of Object.entries(expect)) {
@@ -195,6 +195,8 @@ function cert() {
   }
   check(jobs.length === 12, `12 jobs (short and share links resolved in place): ${jobs.length}`);
   check(/5★ 100 · 4★ 25 · 3★ 12 · 2★ 0 · 1★ 30/.test(byLabel.B0TEST0001?.note || ""), `Amazon per-star breakdown: "${byLabel.B0TEST0001?.note}"`);
+  check(/5★ 25 · 4★ 15 · 3★ 5 · 2★ 5 · 1★ 5/.test(byLabel.B0TEST0003?.note || ""), `Amazon new reviews page per-star breakdown: "${byLabel.B0TEST0003?.note}"`);
+  check(mocks.state.hits["amazon:arp-ajax"] >= 2, "the new reviews page was paged through its JSON endpoint");
   check(/filter ignored/.test(byLabel.B0TEST0002?.note || "") === false, `Amazon dropdown fallback applied the filter: "${byLabel.B0TEST0002?.note}"`);
   check(/read by scrolling/.test(byLabel["7300000000000000002"]?.note || "") && !/without dates/.test(byLabel["7300000000000000002"]?.note || ""), `TikTok scroll fallback kept dates: "${byLabel["7300000000000000002"]?.note}"`);
   check(byLabel.noComments1?.note === "comments off", `YouTube comments off noted: "${byLabel.noComments1?.note}"`);
@@ -206,6 +208,13 @@ function cert() {
   check([...tt2.comments.values()].every(c => c.time), "every TikTok comment from the scroll fallback has a date");
   const amz2 = core.unpackThread(data["d:amz_B0TEST0002"]);
   check([...amz2.reviews.values()].filter(r => r.rating === 1).length === 8, "dropdown-filtered Amazon list has 8 one-star reviews");
+  const amz3 = [...core.unpackThread(data["d:amz_B0TEST0003"]).reviews.values()];
+  const r3 = amz3.find(r => r.id === "R035N001"), r4 = amz3.find(r => r.id === "R034N012");
+  check(r3 && r3.author === "Shopper 5-1" && r3.rating === 5 && r3.text === "New page review 5-1.\nSecond line." && r3.verified === false && r3.helpful === 1 &&
+    r3.variant === "Size: 4.8g" && r3.images[0] === "https://m.media-amazon.com/images/I/R035N001.jpg" && r3.link === "https://www.amazon.com.au/portal/customer-reviews/srp/-/R035N001",
+    `new reviews page review read from JSON: ${JSON.stringify(r3)}`);
+  check(r4 && r4.author === "Shopper 4-12" && r4.rating === 4 && r4.text === "New page review 4-12.\nSecond line." && r4.verified === true && r4.title === "New title 4-12",
+    `new reviews page review read by clicking Load more: ${JSON.stringify(r4)}`);
   const rd = core.unpackThread(data["d:t3_abc123"]);
   check(rd.comments.has("t1_c3c") && rd.comments.has("t1_h149") && core.openGaps(rd).missing === 0, "Reddit hidden comments and continue-thread loaded, none missing");
   check(!("extra_field" in rd.comments.get("t1_c1")), "Reddit data is trimmed to the fields the CSV uses");
@@ -220,13 +229,13 @@ function cert() {
   await app.click("#previewBox summary");
   await sleep(400);
   await app.screenshot({ path: path.join(OUT, "app-amazon-done.png"), fullPage: true });
-  check(await app.$eval("#summary", e => e.textContent) === "4 products, 251 rows", "Amazon page download summary");
-  check(await app.$eval("#download", e => e.textContent) === "Download CSV · 251 rows", "the button shows the row count");
+  check(await app.$eval("#summary", e => e.textContent) === "4 products, 281 rows", "Amazon page download summary");
+  check(await app.$eval("#download", e => e.textContent) === "Download CSV · 281 rows", "the button shows the row count");
   check(await app.evaluate(() => document.querySelectorAll("#list li[data-s]").length) === 4, "typing a name doesn't add links");
   await app.click("#download");
   const named = path.join(dl, "Face creams- Oct-Nov.csv");
   for (let i = 0; i < 40 && !fs.existsSync(named); i++) await sleep(250);
-  check(fs.existsSync(named) && parseCsv(fs.readFileSync(named, "utf8")).length - 1 === 251, `the Amazon CSV is saved under the typed name: ${fs.readdirSync(dl).join(", ")}`);
+  check(fs.existsSync(named) && parseCsv(fs.readFileSync(named, "utf8")).length - 1 === 281, `the Amazon CSV is saved under the typed name: ${fs.readdirSync(dl).join(", ")}`);
   await app.reload();
   await sleep(800);
   check(await app.$eval("#fileName", e => e.value) === "Face creams: Oct/Nov.csv", "the typed name is remembered for that page");
@@ -237,7 +246,7 @@ function cert() {
   await app.type("#fileName", "skincare");
   await sleep(200);
   await app.screenshot({ path: path.join(OUT, "universal-done.png"), fullPage: true });
-  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs · 898 rows", "Universal downloads 5 CSVs, total rows on the button");
+  check(await app.$eval("#download", e => e.textContent) === "Download 5 CSVs · 928 rows", "Universal downloads 5 CSVs, total rows on the button");
   await app.click("#download");
   for (let i = 0; i < 40 && fs.readdirSync(dl).filter(f => f.startsWith("skincare_")).length < 5; i++) await sleep(250);
   await sleep(500);
