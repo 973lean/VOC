@@ -1,0 +1,30 @@
+[
+  {
+    "version": "3.1",
+    "date": "2026-12-14",
+    "items": [
+      "Right-click a link in Chrome and send it to VOC (paste VOC's code into the extension once)",
+      "Fixed: Settings wouldn't close after typing some numbers",
+      "Pasting into a field, Enter in Settings and Esc in a note now do what you'd expect",
+      "Notes: press Ctrl+K or just start typing to jot an idea",
+      "Notes: Send turns your notes into a GitHub issue",
+      "Changes: this list",
+      "Updates: Ready · installs on restart, with an Install button",
+      "One ⋯ menu per page; right-click a link for its actions",
+      "The list updates in place instead of redrawing",
+      "Long titles wrap to two lines",
+      "Shorter status messages"
+    ]
+  },
+  {
+    "version": "3.0",
+    "date": "2026-12-14",
+    "items": [
+      "Renamed to VOC",
+      "Desktop app for Windows that updates itself",
+      "Home with a card per platform, and a tab for each platform",
+      "Reviews per star and comments per video on each platform's tab",
+      "Amazon's new reviews page"
+    ]
+  }
+]

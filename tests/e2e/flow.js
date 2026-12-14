@@ -224,6 +224,68 @@ async function flow(t) {
   await sleep(300);
   check(await app.$eval("#settings", d => d.open), "the settings sheet opens");
   await app.screenshot({ path: path.join(OUT, `${t.name}-settings.png`) });
+  // Any number is accepted, and × closes the sheet (it used to be blocked by the browser's step checks).
+  await app.click('[data-opt="reddit.moreMax"]', { clickCount: 3 });
+  await app.type('[data-opt="reddit.moreMax"]', "60");
+  await app.click('#settings button[value="close"]');
+  await sleep(200);
+  check(!(await app.$eval("#settings", d => d.open)), "× closes Settings after typing 60 in Extra requests");
+  await app.click("#settingsBtn");
+  await app.keyboard.down("Control"); await app.keyboard.press("k"); await app.keyboard.up("Control");
+  await sleep(200);
+  check(await app.$eval('[data-pane="notes"]', e => !e.hidden) && await app.$eval("#capture", e => e.hidden), "Ctrl+K inside Settings goes to Notes");
+  await app.keyboard.press("Escape");
+  await sleep(200);
+
+  // Notes: typing anywhere, or Ctrl+K, opens the capture box; Enter keeps the line.
+  await app.click("h1");
+  await app.keyboard.type("Try a dark map");
+  await sleep(150);
+  check(!(await app.$eval("#capture", e => e.hidden)), "typing anywhere opens the note box");
+  await app.screenshot({ path: path.join(OUT, `${t.name}-capture.png`) });
+  await app.keyboard.press("Enter");
+  await app.keyboard.down("Control"); await app.keyboard.press("k"); await app.keyboard.up("Control");
+  await app.keyboard.type("Second idea");
+  await app.keyboard.press("Enter");
+  await sleep(300);
+  let { notes } = await t.storage(app, "notes");
+  check(notes && notes.map(n => n.text).join("|") === "Try a dark map|Second idea", `notes are kept: ${JSON.stringify(notes && notes.map(n => n.text))}`);
+  await app.click("#settingsBtn");
+  await app.click('[data-sheet="notes"]');
+  await sleep(200);
+  check(await app.$$eval("#notes li", l => l.length) === 2 && await text(app, "#notesCount") === "2", "Settings → Notes lists them");
+  await app.screenshot({ path: path.join(OUT, `${t.name}-notes.png`) });
+  await app.evaluate(() => { window.open = u => { window.__opened = u; }; });
+  await app.click("#sendNotes");
+  await sleep(200);
+  const opened = await app.evaluate(() => window.__opened || "");
+  check(opened.startsWith("https://github.com/973lean/VOC/issues/new?") && decodeURIComponent(opened).includes("- Try a dark map\n- Second idea"), `Send opens a GitHub issue with the notes: ${opened.slice(0, 80)}`);
+  ({ notes } = await t.storage(app, "notes"));
+  check(notes.every(n => n.sent) && await text(app, "#notesCount") === "", "sent notes are marked sent");
+  await app.click('[data-sheet="changes"]');
+  await sleep(400);
+  check(await app.$$eval(".change", l => l.length) >= 2, "Settings → Changes lists the changes");
+  await app.screenshot({ path: path.join(OUT, `${t.name}-changes.png`) });
+  await app.keyboard.press("Escape");
+  await sleep(200);
+
+  // Menus: the page's ⋯, and right-click on a row. Rows update in place.
+  await tab(app, "amazon");
+  await app.evaluate(() => { document.querySelector("#list li").__kept = 1; });
+  await app.evaluate(async () => chrome.storage.local.set({ jobs: (await chrome.storage.local.get("jobs")).jobs }));
+  await sleep(400);
+  check(await app.evaluate(() => document.querySelector("#list li").__kept === 1), "an unchanged row isn't rebuilt when the list updates");
+  await app.click("#list li .title", { button: "right" });
+  await sleep(150);
+  const rowMenu = await app.$$eval("#menu button", l => l.map(b => b.textContent).join(", "));
+  check(rowMenu === "Open page, Copy link, Grab again, Remove", `right-click a row: ${rowMenu}`);
+  await app.screenshot({ path: path.join(OUT, `${t.name}-menu.png`) });
+  await app.keyboard.press("Escape");
+  check(await app.$eval("#menu", m => m.hidden), "Escape closes the menu");
+  await app.click("#more");
+  await sleep(150);
+  const pageMenu = await app.$$eval("#menu button", l => l.map(b => b.textContent).join(", "));
+  check(pageMenu === "Clear Amazon", `the page's ⋯ menu: ${pageMenu}`);
   await app.keyboard.press("Escape");
   return app;
 }

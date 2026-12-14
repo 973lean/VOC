@@ -152,7 +152,7 @@ async function start(p) {
   saveJobs(true);
   const mine = jobs.filter(j => j.platform === p);
   if (!mine.some(runnable)) {
-    await setPlatform(p, { message: mine.length ? "Nothing waiting. Use ↻ on an item to grab it again." : "Add some links first.", login: false });
+    await setPlatform(p, { message: mine.length ? "Nothing waiting" : "No links", login: false });
     return {};
   }
   await setPlatform(p, { on: true, message: "", login: false });
@@ -161,7 +161,7 @@ async function start(p) {
 }
 
 async function stop(p) {
-  await setPlatform(p, { on: false, message: "Stopped. What each item got is kept; Grab all carries on from there.", login: false });
+  await setPlatform(p, { on: false, message: "Stopped", login: false });
   await Promise.all([...active].filter(([j]) => j.platform === p).map(([, ctx]) => stopCtx(ctx)));
   return {};
 }
@@ -389,10 +389,10 @@ async function resolveShort(job, ctx) {
   let link = parseLink(landed);
   if ((!link || !link.id) && job.platform === "amazon") {
     const p = await exec(ctx, amazonProbe);
-    if (p.signin) throw fail("Amazon wants you to sign in. Press Sign in, log in, then press Resume.", { login: true });
+    if (p.signin) throw fail("Amazon · sign in", { login: true });
     if (p.asin) link = parseLink(`https://www.${p.host}/dp/${p.asin}`);
   }
-  if (!link || link.platform !== job.platform || !link.id) throw fail("Couldn't tell what that link points to. Open it and paste the full address instead.");
+  if (!link || link.platform !== job.platform || !link.id) throw fail("Unknown link · paste the full address");
   if (jobs.some(j => j !== job && j.key === link.key)) throw fail("Same as another link in the list", { duplicate: true });
   Object.assign(job, { key: link.key, id: link.id, url: link.url, label: link.label, host: hostOf(link) || job.host,
     user: link.platform === "tiktok" ? tiktokLink(link.raw)?.user || "" : "" });
@@ -434,9 +434,9 @@ async function runReddit(job, ctx) {
   if (!first || first.error) {
     const why = first && first.error;
     if (why === "rate" || why === "network") throw fail(why === "rate" ? "Reddit is limiting requests" : "Couldn't reach Reddit", { transient: true, wait: 60000 });
-    if (why === "refused") throw fail("Reddit refused: log in to Reddit in this browser, or the subreddit is private");
-    if (why === "not found") throw fail("Thread not found (deleted, or a wrong link)");
-    throw fail("Reddit didn't send the thread. Log in to Reddit in this browser, then retry.");
+    if (why === "refused") throw fail("Reddit refused · sign in, or private");
+    if (why === "not found") throw fail("Thread not found");
+    throw fail("Reddit sent nothing · sign in");
   }
   const store = await storeWith(key);
   let t = addThread(store, first.data);
@@ -483,7 +483,7 @@ async function runAmazon(job, ctx) {
   const o = options.amazon, key = storeKey(job), host = job.host || "amazon.com";
   const per = Math.min(Number(o.per) || 100, 100);
   const store = await storeWith(key), report = [];
-  const signin = () => fail("Amazon wants you to sign in. Press Sign in, log in, then press Resume.", { login: true });
+  const signin = () => fail("Amazon · sign in", { login: true });
   for (const s of o.stars) {
     if (ctx.stopped) break;
     const [value, label] = STAR_LISTS[s];
@@ -492,7 +492,7 @@ async function runAmazon(job, ctx) {
     if (/\/ap\/signin/.test(landed)) throw signin();
     const res = await exec(ctx, amazonStar, [s, label, per, value]);
     if (res.signin) throw signin();
-    if (res.captcha) throw fail("Amazon is showing a CAPTCHA. Press Sign in, solve it, then press Resume.", { login: true });
+    if (res.captcha) throw fail("Amazon · CAPTCHA", { login: true });
     addAmazon(store, { source: AMZ_SOURCE, product: res.product, reviews: res.reviews }, key);
     await saveThread(job, key, store.get(key));
     report.push(`${label} ${res.reviews.length}${res.note ? ` (${res.note})` : ""}`);
@@ -500,7 +500,7 @@ async function runAmazon(job, ctx) {
     if (!ctx.stopped) await sleep(rand(1500, 3500));
   }
   const t = store.get(key);
-  if (!ctx.stopped && (!t || !t.reviews.size)) throw fail("No reviews found. Make sure you're logged in to Amazon in this browser.");
+  if (!ctx.stopped && (!t || !t.reviews.size)) throw fail("No reviews · sign in to Amazon");
   return { note: report.join(" · ") };
 }
 
@@ -517,7 +517,7 @@ async function runTikTok(job, ctx) {
   await saveThread(job, key, store.get(key));
   if (!res.comments.length && !ctx.stopped) {
     if (Number(res.video.commentCount) === 0) return { note: "no comments" };
-    throw fail("No comments found. Comments may be off, or log in to TikTok in this browser.");
+    throw fail("No comments · off, or sign in to TikTok");
   }
   return { note: res.method === "feed" ? "" : `read by scrolling${res.screen ? `; ${res.screen} without dates` : ""}` };
 }
@@ -525,16 +525,16 @@ async function runTikTok(job, ctx) {
 async function runTrustpilot(job, ctx) {
   const o = options.trustpilot, key = storeKey(job);
   const landed = await nav(ctx, job.url);
-  if (!/\/review\//.test(landed)) throw fail("Trustpilot didn't open the company page. Press Sign in, log in, then press Resume.", { login: true });
+  if (!/\/review\//.test(landed)) throw fail("Trustpilot · sign in", { login: true });
   const res = await exec(ctx, trustpilotRun, [o.stars, Number(o.per) || 0]);
   if (res.error) throw fail(res.error);
   const store = await storeWith(key);
   addTrustpilot(store, { source: TP_SOURCE, company: res.company, reviews: res.reviews }, key);
   await saveThread(job, key, store.get(key));
   patchJob(job, { note: res.report });
-  if (res.blocked === "login") throw fail("Trustpilot wants you to log in for more. Press Sign in, log in, then press Resume; new reviews merge in.", { login: true });
-  if (res.blocked === "rate") throw fail("Trustpilot is limiting requests; what it got is kept", { transient: true, wait: 90000 });
-  if (!res.reviews.length && !ctx.stopped) throw fail("No reviews found on that page.");
+  if (res.blocked === "login") throw fail("Trustpilot · sign in for more", { login: true });
+  if (res.blocked === "rate") throw fail("Trustpilot is limiting requests", { transient: true, wait: 90000 });
+  if (!res.reviews.length && !ctx.stopped) throw fail("No reviews");
   return { note: res.report };
 }
 
@@ -580,7 +580,7 @@ function countReddit() {
         for (const j of todo) {
           const d = found.get(j.id);
           if (d) patchJob(j, { counted: true, countError: "", total: d.num_comments ?? "", title: j.title || d.title || "" });
-          else patchJob(j, { counted: true, countError: error || "Thread not found (deleted, or a wrong link)" });
+          else patchJob(j, { counted: true, countError: error || "Thread not found" });
         }
         await sleep(500);
       }
@@ -615,11 +615,28 @@ async function onMenu(info, tab) {
       text = (r && r.result || []).join(" ");
     } catch { return flash("!", "Couldn't read the links on this page."); }
   }
+  if (options.appCode && !self.ctcIsDesktop) return sendToDesktop(text || "");
   const r = addLinks(text || "");
   const added = Object.values(r.by).reduce((a, b) => a + b, 0), dupes = Object.values(r.dupes).reduce((a, b) => a + b, 0);
   const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
   flash(added ? "+" + added : dupes ? "0" : "!", added ? `Added ${plural(added, "link")} (${by})` : dupes ? "Already in the list" : "No supported links there");
   return r;
+}
+
+// Hands the supported links to the VOC desktop app over its local-only connection (127.0.0.1, with the app's code).
+const APP_PORT = 47613;
+async function sendToDesktop(text) {
+  const links = [...new Set(text.split(/[\s,]+/).filter(t => { const l = parseLink(t); return l && (l.platform !== "reddit" || l.id || /\/s\/[^/]/.test(t)); }))];
+  if (!links.length) { flash("!", "No supported links there"); return { sent: 0 }; }
+  let res;
+  try {
+    res = await fetch(`http://127.0.0.1:${APP_PORT}/add`, { method: "POST", headers: { "content-type": "application/json", "x-voc-code": options.appCode.trim() }, body: JSON.stringify({ links }) });
+  } catch { flash("!", "VOC isn't open"); return { sent: 0, error: "closed" }; }
+  if (res.status === 403) { flash("!", "Wrong VOC code"); return { sent: 0, error: "code" }; }
+  const r = await res.json().catch(() => ({}));
+  const added = Object.values(r.by || {}).reduce((x, y) => x + y, 0);
+  flash(added ? "+" + added : "0", added ? `Sent ${plural(added, "link")} to VOC` : "Already in VOC");
+  return { sent: links.length, added, reply: r };
 }
 
 // Shows the result on the toolbar icon for a few seconds.

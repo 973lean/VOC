@@ -33,7 +33,7 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit(0);
 protocol.registerSchemesAsPrivileged([{ scheme: "ctc", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 let main = null, engine = null;
@@ -109,6 +109,60 @@ ipcMain.handle("ctc:send", (e, msg) => new Promise(resolve => {
   engine.webContents.send("ctc:msg", id, msg);
 }));
 ipcMain.on("ctc:reply", (e, id, r) => { const f = pending.get(id); pending.delete(id); if (f) f(r); });
+
+// ---------- links from Chrome (the extension's right-click menu) ----------
+// A local-only connection: it listens on 127.0.0.1, answers only requests from a Chrome extension (Origin
+// chrome-extension://) carrying this app's code (shown in Settings, pasted once into the extension), and can only add
+// links to the list: it never starts a grab. Web pages and other computers are refused.
+const http = require("http"), crypto = require("crypto");
+const LINK_PORT = Number(process.env.CTC_LINK_PORT) || 47613;
+let engineLoaded = new Promise(() => {});
+async function engineSend(msg) {
+  // Waits for the engine page, including one being restarted after a crash.
+  for (let i = 0; i < 40 && !(engine && !engine.isDestroyed()); i++) await new Promise(r => setTimeout(r, 250));
+  await engineLoaded;
+  return new Promise(resolve => {
+    if (!engine || engine.isDestroyed()) return resolve({ error: "The engine isn't running" });
+    const id = nextId++;
+    pending.set(id, resolve);
+    engine.webContents.send("ctc:msg", id, msg);
+  });
+}
+let linkCode = "";
+function loadLinkCode() {
+  const f = path.join(app.getPath("userData"), "link-code.txt");
+  try { linkCode = fs.readFileSync(f, "utf8").trim(); } catch {}
+  if (!/^[a-z0-9]{20,}$/.test(linkCode)) {
+    linkCode = crypto.randomBytes(15).toString("base64").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 20).padEnd(20, "x");
+    fs.writeFileSync(f, linkCode);
+  }
+}
+const sameCode = c => { const a = Buffer.from(String(c || "")), b = Buffer.from(linkCode); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+function startLinkServer() {
+  const server = http.createServer((req, res) => {
+    const reply = (status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
+    if (!/^chrome-extension:\/\/[a-z]{32}$/.test(req.headers.origin || "")) return reply(403, { error: "refused" });
+    if (!sameCode(req.headers["x-voc-code"])) return reply(403, { error: "code" });
+    if (req.method === "GET" && req.url === "/ping") return reply(200, { ok: true, version: app.getVersion() });
+    if (req.method !== "POST" || req.url !== "/add") return reply(404, { error: "not found" });
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", d => { body += d; if (body.length > 1e6) req.destroy(); });
+    req.on("end", async () => {
+      let links = [];
+      try { links = JSON.parse(body).links; } catch {}
+      if (!Array.isArray(links)) return reply(400, { error: "bad request" });
+      // Each entry is one http(s) address without spaces; at most 2,000 per request.
+      links = links.filter(u => typeof u === "string" && /^https?:\/\/\S+$/i.test(u) && u.length < 2048).slice(0, 2000);
+      const r = links.length ? await engineSend({ cmd: "add", text: links.join(" ") }) : { by: {}, dupes: {} };
+      if (main && !main.isDestroyed()) main.webContents.send("ctc:added", r);
+      reply(200, r);
+    });
+  });
+  server.on("error", e => console.error("link server", e.message));
+  server.listen(LINK_PORT, "127.0.0.1");
+}
+ipcMain.handle("ctc:link-code", () => linkCode);
 
 // ---------- worker windows and tabs (chrome.windows / chrome.tabs) ----------
 // A "tab" is a window's webContents; its id is the webContents id.
@@ -254,6 +308,7 @@ function openMain() {
 function openEngine() {
   // webSecurity off: like an extension's host permissions, the engine fetches from YouTube and Reddit directly.
   engine = new BrowserWindow({ show: false, webPreferences: bridgePrefs({ webSecurity: false }) });
+  engineLoaded = new Promise(r => engine.webContents.once("did-finish-load", r));
   engine.loadURL(ORIGIN + "engine.html");
   engine.webContents.on("render-process-gone", () => { engine = null; setTimeout(openEngine, 1000); });
 }
@@ -269,6 +324,8 @@ app.whenReady().then(() => {
   openEngine();
   openMain();
   startUpdater();
+  loadLinkCode();
+  startLinkServer();
 });
 nativeTheme.on("updated", () => {
   if (!main || main.isDestroyed()) return;

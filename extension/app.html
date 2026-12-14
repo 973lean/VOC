@@ -28,10 +28,9 @@
   <div class="head">
     <h1 id="heading">Home</h1>
     <div class="acts">
-      <button class="btn ghost" id="showWorker" hidden>Show window</button>
-      <button class="btn ghost" id="retry" hidden>Retry failed</button>
       <button class="btn ghost" id="stop" hidden>Stop</button>
       <button class="btn primary" id="grab">Grab all</button>
+      <button class="iconbtn more" id="more" aria-label="More" title="More">&#8943;</button>
     </div>
   </div>
   <div class="track"><div class="fill" id="fill"></div></div>
@@ -40,15 +39,15 @@
 
   <div class="limits" id="limits">
     <div class="limit" data-for="amazon">
-      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" max="100" step="10" data-opt="amazon.per"></label>
+      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" max="100" data-opt="amazon.per"></label>
       <div class="chips" data-stars="amazon"></div>
     </div>
     <div class="limit" data-for="trustpilot">
-      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" step="20" placeholder="All" data-opt="trustpilot.per"></label>
+      <label class="big"><span>Reviews per star</span><input class="field num" type="number" min="1" placeholder="All" data-opt="trustpilot.per"></label>
       <div class="chips" data-stars="trustpilot"></div>
     </div>
     <div class="limit" data-for="tiktok">
-      <label class="big"><span>Comments per video</span><input class="field num" type="number" min="1" step="50" placeholder="All" data-opt="tiktok.max"></label>
+      <label class="big"><span>Comments per video</span><input class="field num" type="number" min="1" placeholder="All" data-opt="tiktok.max"></label>
       <label class="toggle"><span>Replies</span><span class="switch"><input type="checkbox" data-opt="tiktok.replies"><span></span></span></label>
     </div>
     <div class="limit" data-for="reddit">
@@ -71,7 +70,6 @@
     <label class="check" id="repeatLabel"><input type="checkbox" id="repeat">Repeat parents</label>
     <span class="spacer"></span>
     <span class="summary" id="summary"></span>
-    <button class="btn ghost" id="clear">Clear</button>
     <button class="btn primary" id="download">Download</button>
   </footer>
 </main>
@@ -79,39 +77,76 @@
 <div class="toast" id="status" role="status" aria-live="polite"></div>
 
 <dialog id="settings">
-  <form method="dialog" class="sheet" id="opts">
-    <div class="sheethead"><h2>Settings</h2><button class="iconbtn" value="close" aria-label="Close">&times;</button></div>
-
-    <h3>Reddit</h3>
-    <div class="grid">
-      <span class="lab">Extra requests</span><input class="field num" type="number" min="1" max="500" step="10" data-opt="reddit.moreMax">
-    </div>
-
-    <h3>YouTube</h3>
-    <div class="grid">
-      <span class="lab">API key</span><input class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Built in" data-opt="youtube.key">
-    </div>
-
-    <h3>Windows</h3>
-    <div class="grid">
-      <span class="lab">At once</span><select class="field" data-opt="tabs"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
-      <span class="lab">Show</span><select class="field" data-opt="window"><option value="normal">Behind</option><option value="minimized">Minimised</option></select>
-      <span class="lab">Pause (s)</span><div class="pair"><input class="field num" type="number" min="0" max="120" data-opt="pauseMin"><span>–</span><input class="field num" type="number" min="0" max="300" data-opt="pauseMax"></div>
-      <span class="lab">Time limit (min)</span><input class="field num" type="number" min="2" max="240" data-opt="timeoutMin">
-      <span class="lab">Retries</span><input class="field num" type="number" min="0" max="5" data-opt="retries">
-    </div>
-
-    <div class="update" id="updates" hidden>
-      <h3>Updates</h3>
-      <div class="grid">
-        <span class="lab" id="appVersion"></span>
-        <div class="pair"><button type="button" class="btn ghost small" id="checkUpdate">Check now</button><span id="updateState"></span></div>
+  <form method="dialog" class="sheet" id="opts" novalidate>
+    <div class="sheethead">
+      <div class="seg" id="sheetNav" role="tablist">
+        <button type="button" data-sheet="settings" role="tab">Settings</button><button type="button" data-sheet="notes" role="tab">Notes<span class="badge" id="notesCount"></span></button><button type="button" data-sheet="changes" role="tab">Changes</button>
       </div>
+      <button type="button" class="iconbtn" value="close" id="closeSheet" aria-label="Close">&times;</button>
     </div>
 
-    <div class="sheetfoot"><span id="version"></span><span class="spacer"></span><button type="button" class="btn ghost small" id="resetOpts">Reset</button></div>
+    <section data-pane="settings">
+      <div class="update" id="updates" hidden>
+        <h3>Updates</h3>
+        <div class="grid">
+          <span class="lab" id="appVersion"></span>
+          <div class="pair"><span id="updateState"></span><button type="button" class="btn ghost small" id="checkUpdate">Check now</button></div>
+        </div>
+      </div>
+
+      <div class="desk-only">
+        <h3>Chrome</h3>
+        <div class="grid">
+          <span class="lab">Code</span><div class="pair"><code id="linkCode"></code><button type="button" class="btn ghost small" id="copyCode">Copy</button></div>
+        </div>
+      </div>
+
+      <h3>Reddit</h3>
+      <div class="grid">
+        <span class="lab">Extra requests</span><input class="field num" type="number" min="1" max="500" data-opt="reddit.moreMax">
+      </div>
+
+      <h3>YouTube</h3>
+      <div class="grid">
+        <span class="lab">API key</span><input class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Built in" data-opt="youtube.key">
+      </div>
+
+      <div class="ext-only">
+        <h3>VOC app</h3>
+        <div class="grid">
+          <span class="lab">Code</span><input class="field" type="text" spellcheck="false" autocomplete="off" placeholder="From VOC → Settings" data-opt="appCode">
+        </div>
+      </div>
+
+      <h3>Windows</h3>
+      <div class="grid">
+        <span class="lab">At once</span><select class="field" data-opt="tabs"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        <span class="lab">Show</span><select class="field" data-opt="window"><option value="normal">Behind</option><option value="minimized">Minimised</option></select>
+        <span class="lab">Pause (s)</span><div class="pair"><input class="field num" type="number" min="0" max="120" data-opt="pauseMin"><span>–</span><input class="field num" type="number" min="0" max="300" data-opt="pauseMax"></div>
+        <span class="lab">Time limit (min)</span><input class="field num" type="number" min="2" max="240" data-opt="timeoutMin">
+        <span class="lab">Retries</span><input class="field num" type="number" min="0" max="5" data-opt="retries">
+      </div>
+
+      <div class="sheetfoot"><span id="version"></span><span class="spacer"></span><button type="button" class="btn ghost small" id="resetOpts">Reset</button></div>
+    </section>
+
+    <section data-pane="notes" hidden>
+      <input class="field wide" id="noteAdd" type="text" autocomplete="off" placeholder="Note" aria-label="New note">
+      <ul class="notes" id="notes"></ul>
+      <div class="sheetfoot"><span id="notesState"></span><span class="spacer"></span><button type="button" class="btn ghost small" id="clearSent" hidden>Clear sent</button><button type="button" class="btn primary small" id="sendNotes">Send</button></div>
+    </section>
+
+    <section data-pane="changes" hidden>
+      <div id="changes" class="changes"></div>
+    </section>
   </form>
 </dialog>
+
+<div class="capture" id="capture" hidden>
+  <input id="captureText" type="text" autocomplete="off" spellcheck="true" placeholder="Note" aria-label="Note">
+</div>
+
+<div class="menu" id="menu" role="menu" hidden></div>
 
 <script src="lib/core.js"></script>
 <script src="lib/options.js"></script>

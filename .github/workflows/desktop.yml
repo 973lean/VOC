@@ -1,6 +1,6 @@
 # Builds the Windows desktop app on every push to main that touches it, and publishes it as a GitHub Release.
 # Installed apps find the new release, download it in the background, and install it on restart.
-# The version is 3.0.<run number>, so every build is newer than the last: no manual version bumps.
+# The version is <major.minor from desktop/package.json>.<run number>, so every build is newer than the last.
 name: Desktop app
 
 on:
@@ -31,10 +31,12 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      # The first two parts come from desktop/package.json, the last is the build number.
       - name: Set the version
         run: |
-          npm version "3.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
-          echo "VERSION=3.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+          V="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')").${{ github.run_number }}"
+          npm version "$V" --no-git-tag-version --allow-same-version
+          echo "VERSION=$V" >> "$GITHUB_ENV"
       # The release exists (as a draft) before the build uploads into it; uploads racing to create it fail otherwise.
       - name: Create the release
         env:

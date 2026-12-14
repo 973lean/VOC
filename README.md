@@ -45,7 +45,11 @@ pulls `main` from GitHub every few hours (`-Remove` turns it off).
   `<platform>_<date>.csv`), Lean or Wide, and the row count. CSV columns are identical to `legacy/Comments_to_CSV.html`.
 - **Settings** (top right): YouTube API key, Reddit extra requests, how many windows grab at once, pauses, time limit,
   retries, and (desktop) updates.
-- Extension only: right-click a link → **Add link to VOC**, or **Add all supported links on this page**.
+- **Right-click in Chrome** (needs the extension too): right-click a link → **Add link to VOC**, or **Add all supported
+  links on this page**. To send them to the desktop app: copy the code from **VOC → Settings → Chrome**, paste it into
+  the extension's **Settings → VOC app → Code**. VOC must be open; links are only added, never grabbed straight away.
+- **Notes**: press **Ctrl+K**, or just start typing, to jot an idea; **Settings → Notes → Send** turns them into a GitHub
+  issue. **Settings → Changes** lists what changed in each version.
 - Prepare for AI is parked in `parked/prepare-for-ai/`.
 
 ## Layout

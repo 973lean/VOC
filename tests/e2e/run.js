@@ -1,7 +1,7 @@
 // End-to-end test: loads the unpacked extension into Chrome for Testing, points the five sites at local mocks and runs
 // the shared flow (flow.js), then checks what only the extension has (closing the page mid-run, the right-click menu).
 // Run: npm run test:e2e   (add --headed to watch)
-const fs = require("fs"), os = require("os"), path = require("path"), https = require("https");
+const fs = require("fs"), os = require("os"), path = require("path"), https = require("https"), http = require("http");
 const puppeteer = require("puppeteer");
 const mocks = require("./mocks.js");
 const { flow, cert, sleep, text } = require("./flow.js");
@@ -71,6 +71,22 @@ const check = (ok, what) => { console.log(`${ok ? "  ok  " : "  FAIL"} ${what}`)
   check(JSON.stringify(menu.by) === '{"amazon":1}', "Add link files an Amazon link under Amazon");
   menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.reddit.com/r/olddogs/" }, {}));
   check(!Object.keys(menu.by).length, "a subreddit link isn't added");
+  // With the VOC app's code set, right-clicked links go to the desktop app over its local connection instead.
+  const got = [];
+  const fakeApp = http.createServer((req, res) => {
+    let body = ""; req.on("data", d => body += d);
+    req.on("end", () => { got.push({ origin: req.headers.origin, code: req.headers["x-voc-code"], body }); res.writeHead(200, { "content-type": "application/json" }); res.end('{"by":{"amazon":1},"dupes":{}}'); });
+  });
+  await new Promise(r => fakeApp.listen(47613, "127.0.0.1", r));
+  await app.evaluate(async () => chrome.storage.local.set({ options: { ...(await chrome.storage.local.get("options")).options, appCode: "testcode" } }));
+  await sleep(300);
+  menu = await worker.evaluate(() => onMenu({ menuItemId: "ctc-link", linkUrl: "https://www.amazon.com.au/dp/B0DESK0001" }, {}));
+  check(menu.sent === 1 && menu.added === 1 && got.length === 1 && got[0].code === "testcode" && /^chrome-extension:\/\//.test(got[0].origin) &&
+    JSON.parse(got[0].body).links[0] === "https://www.amazon.com.au/dp/B0DESK0001", `a right-clicked link goes to the VOC app with its code: ${JSON.stringify(got)}`);
+  check(!(await storage(app, "jobs")).jobs.some(j => j.id === "B0DESK0001"), "and isn't added to the extension's own list");
+  check(await worker.evaluate(() => chrome.action.getBadgeText({})) === "+1", "the toolbar icon shows +1");
+  fakeApp.close();
+  await app.evaluate(async () => chrome.storage.local.set({ options: { ...(await chrome.storage.local.get("options")).options, appCode: "" } }));
   await search.close();
   await app.goto(`chrome-extension://${extId}/app.html#reddit`);
   await sleep(1400);

@@ -82,7 +82,8 @@ function renderCards() {
   for (const p of PLATFORMS) {
     const list = mine(p), done = list.filter(j => j.status === "done").length, on = isOn(p);
     document.querySelector(`[data-num="${p}"]`).textContent = list.length;
-    document.querySelector(`[data-cap="${p}"]`).textContent = capText(p);
+    const cap = document.querySelector(`[data-cap="${p}"]`);
+    cap.textContent = cap.title = capText(p);
     const el = document.querySelector(`[data-saved="${p}"]`);
     el.classList.toggle("live", on);
     el.textContent = on ? `Grabbing · ${done}/${list.length}` : waitsLogin(p) ? "Sign in" : list.length ? (done ? `${done} done` : "Ready") : "";
@@ -94,10 +95,10 @@ function renderCards() {
 // ---------- the list ----------
 
 const pageOf = j => {
-  if (!j.id) return j.raw;
+  if (!j.id) return j.raw || "";
   if (j.platform === "reddit") return (j.url || "").replace(/\.json.*$/, "");
   if (j.platform === "amazon") return `https://www.${j.host || "amazon.com"}/dp/${j.id}`;
-  return (j.url || j.raw).split("#")[0];
+  return (j.url || j.raw || "").split("#")[0];
 };
 
 function jobRow(j) {
@@ -111,19 +112,38 @@ function jobRow(j) {
     : s === "partial" ? `Stopped early${j.note ? ` (${j.note})` : ""}`
     : s === "waiting" ? j.error || (j.platform === "reddit" && j.countError ? j.countError : "")
     : j.note;
-  const again = (s === "done" || s === "failed" || s === "partial") && !isOn(j.platform)
-    ? `<button class="x" data-regrab="${esc(j.key)}" title="Grab again" aria-label="Grab again">&#8635;</button>` : "";
-  return `<li data-s="${s}"><span class="dot"></span>` +
-    `<span class="title"><a href="${esc(pageOf(j))}" target="_blank" rel="noopener">${esc(j.title || j.label)}</a></span>` +
-    `<span class="count">${esc(count)}</span><span class="rowacts">${again}` +
-    `<button class="x" data-remove="${esc(j.key)}" title="Remove" aria-label="Remove">&times;</button></span>` +
+  return `<li data-s="${s}" data-key="${esc(j.key)}"><span class="dot"></span>` +
+    `<span class="title"><a href="${esc(pageOf(j))}" target="_blank" rel="noopener" title="${esc(j.title || j.label)}">${esc(j.title || j.label)}</a></span>` +
+    `<span class="count">${esc(count)}</span>` +
+    `<button class="x rowmore" data-menu="${esc(j.key)}" title="More" aria-label="More">&#8943;</button>` +
     (line ? `<span class="say">${esc(line)}</span>` : "") + "</li>";
 }
 
+// Updates only the rows that changed, in place, so nothing is rebuilt under the pointer. While a menu is open the
+// list waits and catches up when it closes.
+let listWaits = false;
 function renderList() {
-  if (mode === ALL) { $("list").innerHTML = ""; return; }
+  const box = $("list");
+  if (mode === ALL) { box.textContent = ""; return; }
+  if (!$("menu").hidden) { listWaits = true; return; }
   const list = mine();
-  $("list").innerHTML = list.length ? `<ul class="list">${list.map(jobRow).join("")}</ul>` : "";
+  if (!list.length) { box.textContent = ""; return; }
+  let ul = box.querySelector("ul.list");
+  if (!ul) { box.innerHTML = '<ul class="list"></ul>'; ul = box.firstChild; }
+  const have = new Map([...ul.children].map(li => [li.dataset.key, li]));
+  const make = html => { const t = document.createElement("template"); t.innerHTML = html; const li = t.content.firstElementChild; li._html = html; return li; };
+  let prev = null;
+  for (const j of list) {
+    const html = jobRow(j);
+    let li = have.get(j.key);
+    have.delete(j.key);
+    if (!li) li = make(html);
+    else if (li._html !== html) { const fresh = make(html); li.replaceWith(fresh); li = fresh; }
+    const at = prev ? prev.nextSibling : ul.firstChild;
+    if (li !== at) ul.insertBefore(li, at);
+    prev = li;
+  }
+  for (const li of have.values()) li.remove();
 }
 
 // The Reddit threads' comment counts, as Reddit reports them before grabbing (actual counts once grabbed).
@@ -138,20 +158,18 @@ function renderView() {
   const running = ps.filter(isOn), waiting = ps.filter(waitsLogin);
   // Links that Grab all would start: waiting ones on platforms that aren't grabbing already.
   const startable = list.filter(j => runnable(j) && !isOn(j.platform)).length;
-  const failed = n("failed"), finished = n("done") + failed;
+  const finished = n("done") + n("failed");
   $("fill").parentElement.classList.toggle("on", running.length > 0);
   $("fill").style.width = list.length && running.length ? `${Math.max(2, (finished / list.length) * 100)}%` : "0";
-  $("grab").hidden = running.length > 0 && !startable;
+  $("grab").hidden = !startable;
   $("grab").textContent = startable ? `Grab all (${startable})` : "Grab all";
   $("grab").disabled = !startable;
   $("stop").hidden = !running.length;
-  $("retry").hidden = !failed || running.length > 0;
-  $("retry").textContent = `Retry failed (${failed})`;
-  $("showWorker").hidden = ![...running, ...waiting].some(p => p !== "youtube");
+  $("more").hidden = !list.length;
   const sub = mode === "reddit" && redditTotal() ? ` <span class="sub" id="redditTotal">~${plural(redditTotal(), "comment")}</span>` : "";
   $("heading").innerHTML = esc(TITLES[mode]) + sub;
   $("banner").hidden = !waiting.length;
-  $("bannerText").textContent = waiting.map(p => run.messages?.[p] || `${NAMES[p]} wants you to sign in.`).join(" ");
+  $("bannerText").textContent = waiting.map(p => run.messages?.[p] || `${NAMES[p]} · sign in`).join(" · ");
 }
 
 function render() {
@@ -161,7 +179,20 @@ function render() {
 
 // ---------- settings ----------
 
-$("settingsBtn").addEventListener("click", () => { fillOptions(); $("settings").showModal(); });
+function openSheet(view) {
+  fillOptions();
+  for (const b of document.querySelectorAll("[data-sheet]")) b.setAttribute("aria-selected", String(b.dataset.sheet === view));
+  for (const p of document.querySelectorAll("[data-pane]")) p.hidden = p.dataset.pane !== view;
+  if (view === "changes") renderChanges();
+  if (view === "notes") renderNotes();
+  if (!$("settings").open) $("settings").showModal();
+  if (view === "notes") $("noteAdd").focus();
+}
+$("settingsBtn").addEventListener("click", () => openSheet("settings"));
+// Enter in a field never closes the sheet; × and Esc do.
+$("opts").addEventListener("submit", e => e.preventDefault());
+$("closeSheet").addEventListener("click", () => $("settings").close());
+$("sheetNav").addEventListener("click", e => { const b = e.target.closest("[data-sheet]"); if (b) openSheet(b.dataset.sheet); });
 $("settings").addEventListener("click", e => { if (e.target === $("settings")) $("settings").close(); });
 
 for (const box of document.querySelectorAll("[data-stars]")) {
@@ -194,7 +225,9 @@ function readOptions() {
     if (el.dataset.opt === "tabs") v = Number(v);
     setPath(o, el.dataset.opt, v);
   }
-  if (o.amazon.per > 100) o.amazon.per = 100;
+  if (!o.amazon.per || o.amazon.per > 100) o.amazon.per = 100;
+  for (const k of ["moreMax"]) if (!o.reddit[k]) o.reddit[k] = DEFAULT_OPTIONS.reddit[k];
+  o.retries = Math.min(5, o.retries);
   if (o.pauseMax < o.pauseMin) o.pauseMax = o.pauseMin;
   o.timeoutMin = Math.max(2, o.timeoutMin || 20);
   for (const p of ["amazon", "trustpilot"])
@@ -218,6 +251,8 @@ const onOptionInput = e => {
 };
 $("opts").addEventListener("input", onOptionInput);
 $("limits").addEventListener("input", onOptionInput);
+// Leaving a field shows the value that will actually be used.
+for (const box of [$("opts"), $("limits")]) box.addEventListener("change", e => { if (e.target.type === "number") fillOptions(); });
 $("resetOpts").addEventListener("click", () => { options = mergeOptions({}); chrome.storage.local.set({ options }); fillOptions(); });
 
 // ---------- download ----------
@@ -258,7 +293,7 @@ async function renderDownload() {
   if (at !== mode) return;
   files = got;
   $("download").disabled = !files.length;
-  $("clear").hidden = !mine().length;
+  $("dock").hidden = !files.length && document.activeElement !== $("fileName");
   const rowCount = files.reduce((n, f) => n + f.rows.length, 0);
   $("download").textContent = files.length > 1 ? `Download ${files.length} CSVs` : "Download";
   $("summary").textContent = !files.length ? ""
@@ -280,12 +315,12 @@ $("download").addEventListener("click", async () => {
 // ---------- actions ----------
 
 // Links are filed under their own platform, whichever tab they were pasted on.
-async function addLinks(text) {
-  const r = await send({ cmd: "add", text });
+async function addLinks(text) { sayAdded(await send({ cmd: "add", text })); }
+function sayAdded(r, fromChrome) {
   if (r.error) return say(r.error, "err");
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0), added = sum(r.by), dupes = sum(r.dupes);
   if (!added && !dupes) return say("No supported links", "err");
-  if (mode === ALL) {
+  if (mode === ALL || fromChrome) {
     const by = Object.entries(r.by).map(([p, n]) => `${n} ${NAMES[p]}`).join(", ");
     return say(`${plural(added, "link")} added${Object.keys(r.by).length > 1 ? ` (${by})` : ""}` + (dupes ? `, ${plural(dupes, "duplicate")} skipped` : ""), added ? "ok" : "");
   }
@@ -300,23 +335,105 @@ $("bar").addEventListener("keydown", e => {
   $("bar").value = "";
 });
 document.addEventListener("paste", e => {
-  if (e.target.closest && e.target.closest("#settings, #fileName, select, textarea")) return;
+  if (e.target !== $("bar") && e.target.closest && e.target.closest("input, textarea, select, [contenteditable], #settings, #capture")) return;
   const text = (e.clipboardData.getData("text") || "").trim();
   if (!text) return;
   e.preventDefault();
   addLinks(text);
 });
 
-$("list").addEventListener("click", async e => {
-  const t = e.target.closest("button");
-  if (!t) return;
-  if (t.dataset.remove) {
-    const j = jobs.find(x => x.key === t.dataset.remove);
-    if (j && j.items && !confirm(`Remove "${j.title || j.label}" and the ${plural(j.items, ITEM_NOUN[j.platform])} it grabbed?`)) return;
-    await send({ cmd: "remove", key: t.dataset.remove });
-  } else if (t.dataset.regrab) {
-    await send({ cmd: "regrab", key: t.dataset.regrab });
+// ---------- menus: one ⋯ per page and per row, and right-click on a row ----------
+
+let menuOpener = null;
+function openMenu(items, at) {
+  const m = $("menu"), shown = items.filter(i => !i.hidden);
+  if (!shown.length) return;
+  menuOpener = document.activeElement;
+  m._items = shown;
+  m.innerHTML = shown.map((i, k) => `<button role="menuitem" data-k="${k}"${i.danger ? ' class="danger"' : ""}>${esc(i.label)}</button>`).join("");
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(at.y, innerHeight - r.height - 8)) + "px";
+  m.querySelector("button").focus();
+}
+function closeMenu(refocus) {
+  if ($("menu").hidden) return;
+  $("menu").hidden = true;
+  if (refocus && menuOpener && menuOpener.isConnected) menuOpener.focus();
+  if (listWaits) { listWaits = false; renderList(); }
+}
+$("menu").addEventListener("click", e => {
+  const b = e.target.closest("[data-k]");
+  if (!b) return;
+  const item = $("menu")._items[Number(b.dataset.k)];
+  closeMenu();
+  item.act();
+});
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#menu, [data-menu], #more")) closeMenu(); });
+document.addEventListener("keydown", e => {
+  if ($("menu").hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); return closeMenu(true); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const bs = [...$("menu").querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
   }
+});
+addEventListener("blur", closeMenu);
+addEventListener("resize", closeMenu);
+document.addEventListener("scroll", closeMenu, true);
+
+// Actions look the link up again when chosen: it may have changed while the menu was open.
+function rowItems(j) {
+  const s = j.status, now = () => jobs.find(x => x.key === j.key);
+  return [
+    { label: "Open page", act: () => window.open(pageOf(j), "_blank", "noopener") },
+    { label: "Copy link", act: async () => { await navigator.clipboard.writeText(pageOf(j)); say("Copied", "ok"); } },
+    { label: "Grab again", hidden: !(s === "done" || s === "failed" || s === "partial") || isOn(j.platform), act: () => {
+      const c = now();
+      if (c && c.status !== "running" && c.status !== "waiting") send({ cmd: "regrab", key: j.key });
+    } },
+    { label: "Remove", danger: true, act: async () => {
+      const c = now();
+      if (!c) return;
+      if (c.items && !confirm(`Remove "${c.title || c.label}" and the ${plural(c.items, ITEM_NOUN[c.platform])} it grabbed?`)) return;
+      await send({ cmd: "remove", key: j.key });
+    } },
+  ];
+}
+const below = el => { const r = el.getBoundingClientRect(); return { x: r.right - 180, y: r.bottom + 6 }; };
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("[data-menu]");
+  if (!b) return;
+  const j = jobs.find(x => x.key === b.dataset.menu);
+  if (!$("menu").hidden && $("menu")._for === b.dataset.menu) return closeMenu();
+  if (j) { openMenu(rowItems(j), below(b)); $("menu")._for = b.dataset.menu; }
+});
+$("list").addEventListener("contextmenu", e => {
+  const li = e.target.closest("li[data-key]");
+  if (!li) return;
+  const j = jobs.find(x => x.key === li.dataset.key);
+  if (!j) return;
+  e.preventDefault();
+  openMenu(rowItems(j), { x: e.clientX, y: e.clientY });
+  $("menu")._for = j.key;
+});
+
+$("more").addEventListener("click", () => {
+  if (!$("menu").hidden && $("menu")._for === "page") return closeMenu();
+  const list = mine(), ps = scope(), failed = list.filter(j => j.status === "failed").length, running = ps.filter(isOn);
+  openMenu([
+    { label: `Retry failed (${failed})`, hidden: !failed || running.length > 0, act: async () => { for (const p of ps) if (mine(p).some(j => j.status === "failed")) await send({ cmd: "retry", platform: p }); } },
+    { label: "Show window", hidden: ![...running, ...ps.filter(waitsLogin)].some(p => p !== "youtube"), act: async () => { const r = await send({ cmd: "showWorker" }); if (r.error) say(r.error, "err"); } },
+    { label: "Recount comments", hidden: mode !== "reddit" || running.length > 0, act: async () => { await send({ cmd: "count" }); say("Counted", "ok"); } },
+    { label: mode === ALL ? "Clear everything" : `Clear ${NAMES[mode]}`, danger: true, act: async () => {
+      const what = mode === ALL ? "every link on every platform" : `all ${NAMES[mode]} links`;
+      if (mine().some(j => j.items) && !confirm(`Remove ${what} and what they grabbed?`)) return;
+      await send(mode === ALL ? { cmd: "clear" } : { cmd: "clear", platform: mode });
+    } },
+  ], below($("more")));
+  $("menu")._for = "page";
 });
 
 // Starts every platform on this tab that has links waiting.
@@ -328,8 +445,6 @@ $("grab").addEventListener("click", async () => {
 });
 $("bannerResume").addEventListener("click", async () => { for (const p of scope().filter(waitsLogin)) await send({ cmd: "start", platform: p }); });
 $("stop").addEventListener("click", async () => { for (const p of scope().filter(isOn)) await send({ cmd: "stop", platform: p }); });
-$("retry").addEventListener("click", async () => { for (const p of scope()) if (mine(p).some(j => j.status === "failed")) await send({ cmd: "retry", platform: p }); });
-$("showWorker").addEventListener("click", async () => { const r = await send({ cmd: "showWorker" }); if (r.error) say(r.error, "err"); });
 // Opens the page that asked for a login in a normal window, so you log in as yourself. Amazon's reviews page sends you
 // to its sign-in page and back.
 $("bannerLogin").addEventListener("click", async () => {
@@ -340,26 +455,122 @@ $("bannerLogin").addEventListener("click", async () => {
     await chrome.tabs.create({ url, active: true });
   }
 });
-$("clear").addEventListener("click", async () => {
-  const what = mode === ALL ? "every link on every platform" : `all ${NAMES[mode]} links`;
-  if (mine().some(j => j.items) && !confirm(`Remove ${what} and what they grabbed?`)) return;
-  await send(mode === ALL ? { cmd: "clear" } : { cmd: "clear", platform: mode });
-});
 
 // ---------- updates (desktop app) ----------
 
 if (desktop) {
   $("updates").hidden = false;
   $("appVersion").textContent = `Version ${desktop.version}`;
-  const STATES = { checking: "Checking…", none: "Up to date", available: "Downloading…", ready: "Ready", error: "Couldn't check", off: "Off" };
+  const STATES = { checking: "Checking…", none: "Up to date", available: "Downloading…", ready: "Ready · installs on restart", error: "Couldn't check", off: "Off" };
+  let ready = false;
   desktop.onUpdate(u => {
-    $("updateState").textContent = u.state === "downloading" ? `Downloading ${Math.round(u.percent || 0)}%` : STATES[u.state] || "";
-    $("updateBtn").hidden = u.state !== "ready";
-    $("checkUpdate").textContent = u.state === "ready" ? "Restart now" : "Check now";
-    if (u.state === "ready" && u.version) $("updateBtn").textContent = `Restart to update`;
+    ready = u.state === "ready";
+    $("updateState").textContent = (u.state === "downloading" ? `Downloading ${Math.round(u.percent || 0)}%` : STATES[u.state] || "") + (ready && u.version ? ` · ${u.version}` : "");
+    $("updateBtn").hidden = !ready;
+    $("checkUpdate").textContent = ready ? "Install" : "Check now";
+    $("checkUpdate").classList.toggle("primary", ready);
+    $("checkUpdate").classList.toggle("ghost", !ready);
   });
-  $("checkUpdate").addEventListener("click", () => $("checkUpdate").textContent === "Restart now" ? desktop.installUpdate() : desktop.checkUpdate());
+  $("checkUpdate").addEventListener("click", () => ready ? desktop.installUpdate() : desktop.checkUpdate());
   $("updateBtn").addEventListener("click", () => desktop.installUpdate());
+  // Links right-clicked in Chrome, sent here by the extension.
+  desktop.onLinksAdded(r => sayAdded(r, true));
+  desktop.linkCode().then(c => { $("linkCode").textContent = c; });
+  $("copyCode").addEventListener("click", async () => { await navigator.clipboard.writeText($("linkCode").textContent); say("Copied", "ok"); });
+}
+
+// ---------- notes: jot an idea from anywhere; Send turns them into a GitHub issue ----------
+
+const REPO = "973lean/VOC";
+let notes = [];
+const unsent = () => notes.filter(n => !n.sent);
+const saveNotes = () => chrome.storage.local.set({ notes });
+function addNote(text) {
+  text = text.trim();
+  if (!text) return false;
+  notes = [...notes, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, at: Date.now() }];
+  saveNotes();
+  renderNotes();
+  return true;
+}
+const noteDate = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+function renderNotes() {
+  const open = unsent().length;
+  $("notesCount").textContent = open || "";
+  $("notes").innerHTML = notes.slice().reverse().map(n =>
+    `<li${n.sent ? ' class="sent"' : ""}><span class="text">${esc(n.text)}</span><span class="when">${n.sent ? "Sent" : noteDate(n.at)}</span>` +
+    `<button type="button" class="x" data-note="${n.id}" aria-label="Delete" title="Delete">&times;</button></li>`).join("");
+  $("sendNotes").disabled = !open;
+  $("clearSent").hidden = !notes.some(n => n.sent);
+  $("notesState").textContent = open ? plural(open, "note") : "";
+}
+$("noteAdd").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  if (addNote($("noteAdd").value)) $("noteAdd").value = "";
+});
+$("notes").addEventListener("click", e => {
+  const b = e.target.closest("[data-note]");
+  if (!b) return;
+  notes = notes.filter(n => n.id !== b.dataset.note);
+  saveNotes();
+  renderNotes();
+});
+$("clearSent").addEventListener("click", () => { notes = unsent(); saveNotes(); renderNotes(); });
+$("sendNotes").addEventListener("click", () => {
+  const all = unsent();
+  if (!all.length) return;
+  const title = `Notes ${new Date().toISOString().slice(0, 10)}`;
+  // GitHub refuses very long addresses: send as many as fit (at least one), oldest first; Send again for the rest.
+  const address = l => `https://github.com/${REPO}/issues/new?labels=notes&title=${encodeURIComponent(title)}&body=${encodeURIComponent(l.map(n => `- ${n.text}`).join("\n"))}`;
+  let list = all;
+  while (list.length > 1 && address(list).length > 7000) list = list.slice(0, -1);
+  window.open(address(list).slice(0, 8000), "_blank", "noopener");
+  if (list.length < all.length) say(`Sent ${list.length} of ${all.length} · Send again for the rest`);
+  const ids = new Set(list.map(n => n.id));
+  notes = notes.map(n => ids.has(n.id) ? { ...n, sent: Date.now() } : n);
+  saveNotes();
+  renderNotes();
+});
+
+// The capture box: Ctrl+K, or start typing anywhere that isn't a field.
+function openCapture(first) {
+  closeMenu();
+  $("capture").hidden = false;
+  const box = $("captureText");
+  if (first) box.value += first;
+  box.focus();
+}
+function closeCapture() { $("captureText").blur(); $("capture").hidden = true; }
+const typing = t => t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog");
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    return $("settings").open ? openSheet("notes") : openCapture("");
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " " || typing(e.target) || $("settings").open || !$("capture").hidden) return;
+  e.preventDefault();
+  openCapture(e.key);
+});
+$("captureText").addEventListener("keydown", e => {
+  if (e.isComposing) return;
+  if (e.key === "Escape") { e.stopPropagation(); $("captureText").value = ""; return closeCapture(); }
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  if (addNote($("captureText").value)) { $("captureText").value = ""; say("Noted", "ok"); }
+  closeCapture();
+});
+// Clicking away keeps what was typed for next time.
+$("captureText").addEventListener("blur", () => setTimeout(closeCapture, 0));
+
+// ---------- changes: one short line per change, newest first (changes.json) ----------
+
+let changes = null;
+async function renderChanges() {
+  if (!changes) { try { changes = await (await fetch("changes.json", { cache: "no-store" })).json(); } catch { changes = []; } }
+  $("changes").innerHTML = changes.map(g =>
+    `<div class="change"><div class="when">${esc(g.version)}<span>${esc(new Date(g.date + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</span></div>` +
+    `<ul>${g.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("");
 }
 
 // ---------- live updates ----------
@@ -371,6 +582,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area !== "local") return;
   if (ch.jobs) jobs = ch.jobs.newValue || [];
   if (ch.run) run = ch.run.newValue || { platforms: [], messages: {}, login: {} };
+  if (ch.notes) { notes = ch.notes.newValue || []; renderNotes(); }
   if (ch.options) { options = mergeOptions(ch.options.newValue); if (!document.activeElement?.dataset?.opt) fillOptions(); schedule(); }
   if (ch.jobs || ch.run) schedule();
   if (ch.jobs || Object.keys(ch).some(k => k.startsWith("d:") && scope().includes(platformOfKey(k.slice(2))))) {
@@ -380,7 +592,9 @@ chrome.storage.onChanged.addListener((ch, area) => {
 });
 
 (async () => {
-  const s = await chrome.storage.local.get(["jobs", "run", "options"]);
+  const s = await chrome.storage.local.get(["jobs", "run", "options", "notes"]);
+  notes = s.notes || [];
+  renderNotes();
   jobs = s.jobs || [];
   run = { platforms: [], messages: {}, login: {}, ...(s.run && Array.isArray(s.run.platforms) ? s.run : {}) };
   options = mergeOptions(s.options);

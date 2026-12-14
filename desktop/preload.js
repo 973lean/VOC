@@ -30,4 +30,6 @@ contextBridge.exposeInMainWorld("ctcDesktop", {
   onUpdate: f => { ipcRenderer.on("ctc:update", (e, s) => f(s)); ipcRenderer.invoke("ctc:update-state").then(f); },
   checkUpdate: () => ipcRenderer.invoke("ctc:update-check"),
   installUpdate: () => ipcRenderer.invoke("ctc:update-install"),
+  onLinksAdded: f => ipcRenderer.on("ctc:added", (e, r) => f(r)),
+  linkCode: () => ipcRenderer.invoke("ctc:link-code"),
 });
