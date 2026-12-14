@@ -24,15 +24,22 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
       - name: Set the version
-        run: npm version "3.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+        run: |
+          npm version "3.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+          echo "VERSION=3.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+      # The release exists (as a draft) before the build uploads into it; uploads racing to create it fail otherwise.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "v$VERSION" --draft --title "$VERSION" --notes "" --target "$GITHUB_SHA"
       - name: Give the app its update token
         env:
           UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
@@ -43,3 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish always
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "v$VERSION" --draft=false --latest

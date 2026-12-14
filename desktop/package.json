@@ -25,6 +25,6 @@
     "directories": { "buildResources": "build", "output": "dist" },
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Comments-to-CSV-Setup-${version}.${ext}", "shortcutName": "Comments to CSV" },
-    "publish": [{ "provider": "github", "owner": "973lean", "repo": "comments-to-csv", "releaseType": "release" }]
+    "publish": [{ "provider": "github", "owner": "973lean", "repo": "comments-to-csv", "releaseType": "draft" }]
   }
 }
