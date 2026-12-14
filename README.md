@@ -21,7 +21,7 @@ itself the next time you close the app). **Settings → Updates → Check now** 
 **One-time setup so installed apps can update** (the repo is private, so the app needs a read-only key):
 1. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
    Generate new token**. Name it `VOC updates`, expiry as long as allowed (or none), **Repository access:
-   Only select repositories → comments-to-csv**, **Permissions → Contents: Read-only**. Generate and copy it.
+   Only select repositories → VOC**, **Permissions → Contents: Read-only**. Generate and copy it.
 2. The repo → **Settings → Secrets and variables → Actions → New repository secret**: name `UPDATE_TOKEN`, paste the
    token, **Add secret**.
 3. The repo → **Actions → Desktop app → Run workflow** (or push anything to `main`). Install the build this makes;

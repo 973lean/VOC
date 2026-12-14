@@ -193,7 +193,7 @@ function startUpdater() {
   try { cfg = JSON.parse(fs.readFileSync(path.join(__dirname, "update-config.json"), "utf8")); } catch {}
   if (!app.isPackaged || !cfg.token) return;
   updater = require("electron-updater").autoUpdater;
-  updater.setFeedURL({ provider: "github", owner: "973lean", repo: "comments-to-csv", private: true, token: cfg.token });
+  updater.setFeedURL({ provider: "github", owner: "973lean", repo: "VOC", private: true, token: cfg.token });
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on("checking-for-update", () => { if (updateState.state !== "ready") setUpdate({ state: "checking" }); });

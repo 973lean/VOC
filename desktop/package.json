@@ -25,6 +25,6 @@
     "directories": { "buildResources": "build", "output": "dist" },
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "VOC-Setup-${version}.${ext}", "shortcutName": "VOC" },
-    "publish": [{ "provider": "github", "owner": "973lean", "repo": "comments-to-csv", "releaseType": "draft" }]
+    "publish": [{ "provider": "github", "owner": "973lean", "repo": "VOC", "releaseType": "draft" }]
   }
 }
